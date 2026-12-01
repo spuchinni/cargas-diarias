@@ -4,7 +4,9 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     function entro() { return request.auth != null; }
-    function habilitado() { return entro() && exists(/databases/$(database)/documents/usuarios/$(request.auth.uid)); }
+    // Habilitado = tiene perfil y no está bloqueado.
+    function habilitado() { return entro() && exists(/databases/$(database)/documents/usuarios/$(request.auth.uid))
+      && get(/databases/$(database)/documents/usuarios/$(request.auth.uid)).data.get('bloqueado', false) == false; }
     function admin() { return habilitado() && get(/databases/$(database)/documents/usuarios/$(request.auth.uid)).data.rol == 'admin'; }
 
     // Perfiles: cada uno lee el suyo; el administrador los ve y crea todos.

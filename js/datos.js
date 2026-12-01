@@ -38,7 +38,8 @@ async function crearFirebase() {
         if (!u) return cb(null);
         let perfil = null;
         try { perfil = (await F.getDoc(ref('usuarios', u.uid))).data() || null; } catch (e) { /* sin permiso */ }
-        cb({ uid: u.uid, email: u.email, nombre: perfil?.nombre || deMail(u.email), rol: perfil?.rol || null });
+        cb({ uid: u.uid, email: u.email, nombre: perfil?.nombre || deMail(u.email),
+          rol: perfil?.bloqueado ? null : perfil?.rol || null, bloqueado: !!perfil?.bloqueado });
       });
     },
     entrar: (usuario, clave) => A.signInWithEmailAndPassword(auth, aMail(usuario), clave),
@@ -87,6 +88,14 @@ async function crearFirebase() {
 
     escucharUsuarios: cb => F.onSnapshot(F.collection(db, 'usuarios'), s => cb(s.docs.map(d => ({ ...d.data(), uid: d.id })))),
     // Crea el usuario con una segunda instancia de Firebase para no cerrar la sesión del administrador.
+    // El administrador cambia nombre, rol o bloqueo de un usuario (no su contraseña).
+    guardarUsuario: (uid, cambios) => F.setDoc(ref('usuarios', uid), limpio(cambios), { merge: true }),
+    // Cada uno cambia su propia contraseña (Firebase pide la actual).
+    async cambiarClave(actual, nueva) {
+      const u = auth.currentUser;
+      await A.reauthenticateWithCredential(u, A.EmailAuthProvider.credential(u.email, actual));
+      await A.updatePassword(u, nueva);
+    },
     async crearUsuario(usuario, clave, nombre, rol) {
       const sec = initializeApp(FIREBASE, 'alta-' + Date.now());
       const a2 = A.getAuth(sec);
@@ -133,6 +142,8 @@ function crearDemo() {
     escucharRecepciones: (desde, cb) => escuchar(() => cb(Object.values(st.recepciones).filter(r => r.fecha >= desde))),
     guardarRecepciones: async l => { l.forEach(r => { st.recepciones[r.id] = { ...limpio(r), subida: Date.now() }; }); guardar(); },
     escucharUsuarios: cb => escuchar(() => cb(Object.values(st.usuarios))),
+    guardarUsuario: async (uid, c) => { st.usuarios[uid] = { ...st.usuarios[uid], ...c }; guardar(); },
+    cambiarClave: async () => {},
     crearUsuario: async (usuario, _c, nombre, rol) => { const i = nuevoId(); st.usuarios[i] = { uid: i, email: aMail(usuario), nombre, rol }; guardar(); },
   };
 }

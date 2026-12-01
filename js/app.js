@@ -190,8 +190,9 @@ window.addEventListener('hashchange', () => { cerrarMenu(); if (S.yo?.rol) { arm
 function armarMenu() {
   $('#menuLista').innerHTML = Object.entries(RUTAS).filter(([, r]) => r.txt && (!r.admin || esAdmin()))
     .map(([k, r]) => `<a href="#${k}" class="${ruta() === k ? 'activo' : ''}">${r.txt}</a>`).join('') +
-    `<hr><span class="yo">👤 ${h(S.yo.nombre)}</span><button id="salir">🚪 Salir</button>`;
+    `<hr><span class="yo">👤 ${h(S.yo.nombre)}</span><button id="miClave">🔑 Cambiar mi contraseña</button><button id="salir">🚪 Salir</button>`;
   $('#salir').onclick = () => Datos.salir();
+  $('#miClave').onclick = cambiarMiClave;
 }
 const cerrarMenu = () => { $('#menuLista').hidden = true; $('#menuBtn').setAttribute('aria-expanded', 'false'); };
 $('#menuBtn').onclick = e => {
@@ -232,7 +233,11 @@ function pantallaEntrar() {
 
 function pantallaSinPermiso() {
   $('#barra').hidden = true;
-  $('#app').innerHTML = `<div class="login"><img src="img/ada.png" alt="ADA" class="logo"><h1>Falta tu permiso</h1>
+  $('#app').innerHTML = S.yo.bloqueado
+    ? `<div class="login"><img src="img/ada.png" alt="ADA" class="logo"><h1>Usuario desactivado</h1>
+    <p>El usuario <b>${h(deMail(S.yo.email))}</b> está desactivado. Habla con el administrador.</p>
+    <button class="primario" id="salir2">Salir</button></div>`
+    : `<div class="login"><img src="img/ada.png" alt="ADA" class="logo"><h1>Falta tu permiso</h1>
     <p>Entraste como <b>${h(deMail(S.yo.email))}</b>, pero tu usuario todavía no está habilitado. Pásale este código al administrador:</p>
     <p class="codigo">${h(S.yo.uid)}</p><button class="primario" id="salir2">Salir</button></div>`;
   $('#salir2').onclick = () => Datos.salir();
@@ -771,9 +776,48 @@ ${uso(x)}${ocultoTd(x)}</tr>`).join('') || '<tr><td colspan="4" class="vacio">Va
   };
 }
 
+// Usuarios: el administrador cambia nombre, rol y si está activo (se guarda solo).
+// A sí mismo no se puede quitar el rol ni desactivar, para no quedarse afuera.
 function usuariosLista() {
   const box = $('#usuarios'); if (!box) return;
+  if (box.contains(document.activeElement)) return; // no pisar lo que se está escribiendo
   const us = [...S.usuarios].sort((a, b) => (a.nombre || '').localeCompare(b.nombre || ''));
-  box.innerHTML = `<div class="tabla"><table><thead><tr><th>Nombre</th><th>Usuario</th><th>Rol</th></tr></thead><tbody>
-    ${us.map(u => `<tr><td data-t="Nombre">${h(u.nombre)}</td><td data-t="Usuario">${h(deMail(u.email))}</td><td data-t="Rol">${u.rol === 'admin' ? 'Administrador' : 'Encargado'}</td></tr>`).join('')}</tbody></table></div>`;
+  box.innerHTML = `<div class="tabla"><table class="editable"><thead><tr><th>Nombre</th><th>Usuario</th><th>Rol</th><th>Activo</th></tr></thead><tbody>
+    ${us.map(u => { const yo = u.uid === S.yo.uid; return `<tr data-uid="${h(u.uid)}" class="${u.bloqueado ? 'bloqueado' : ''}">
+      <td><input data-u="nombre" value="${h(u.nombre)}" aria-label="Nombre"></td>
+      <td>${h(deMail(u.email))}${yo ? ' <span class="tag">tú</span>' : ''}</td>
+      <td><select data-u="rol" ${yo ? 'disabled' : ''} aria-label="Rol"><option value="encargado" ${u.rol !== 'admin' ? 'selected' : ''}>Encargado</option><option value="admin" ${u.rol === 'admin' ? 'selected' : ''}>Administrador</option></select></td>
+      <td class="centro"><input type="checkbox" data-u="activo" ${u.bloqueado ? '' : 'checked'} ${yo ? 'disabled' : ''} aria-label="Activo"></td></tr>`; }).join('')}
+  </tbody></table></div>
+  <p class="info">Desactivar = no puede entrar más (sus viajes quedan). La contraseña la cambia cada uno desde ☰ → 🔑 Cambiar mi contraseña.
+    Si un encargado se la olvidó, desactívalo y créale un usuario nuevo (ej. <i>juan2</i>).</p>`;
+  box.querySelectorAll('[data-u]').forEach(inp => (inp.onchange = async () => {
+    const uid = inp.closest('tr').dataset.uid, c = inp.dataset.u;
+    const cambio = c === 'activo' ? { bloqueado: !inp.checked } : { [c]: inp.value.trim() };
+    if (c === 'nombre' && !cambio.nombre) return aviso('El nombre no puede quedar vacío.', true);
+    if (c === 'activo' && !inp.checked && !confirm('¿Desactivar este usuario? No va a poder entrar más.')) { inp.checked = true; return; }
+    try { await Datos.guardarUsuario(uid, cambio); aviso('Usuario guardado ✔'); } catch (e) { aviso('No se pudo guardar: ' + e.message, true); }
+  }));
+}
+
+function cambiarMiClave() {
+  cerrarMenu();
+  const d = $('#dlg');
+  d.innerHTML = `<form method="dialog" id="fClave">
+    <h2>🔑 Cambiar mi contraseña</h2>
+    <label>Contraseña actual <input type="password" name="actual" autocomplete="current-password" required></label>
+    <label>Contraseña nueva <small>(mínimo 6)</small><input type="password" name="nueva" minlength="6" autocomplete="new-password" required></label>
+    <label>Repetir la nueva <input type="password" name="otra" minlength="6" autocomplete="new-password" required></label>
+    <div class="botones"><button class="primario" value="ok">Cambiar</button><button class="boton" value="no" formnovalidate>Cancelar</button></div>
+  </form>`;
+  const f = $('#fClave');
+  f.onsubmit = async e => {
+    if (e.submitter?.value !== 'ok') return;
+    e.preventDefault();
+    if (f.nueva.value !== f.otra.value) return aviso('Las dos contraseñas nuevas no coinciden.', true);
+    try { await Datos.cambiarClave(f.actual.value, f.nueva.value); d.close(); aviso('Contraseña cambiada ✔'); }
+    catch (er) { aviso(/wrong-password|invalid-credential/.test(er.code || '') ? 'La contraseña actual no es correcta.' : 'No se pudo cambiar: ' + er.message, true); }
+  };
+  d.onclose = null;
+  d.showModal();
 }

@@ -100,7 +100,19 @@ const BASE = 'http://app.local/?demo';
   await p.click('.kpi.k-visados'); await p.waitForTimeout(200); await p.hover('.vcard'); await p.waitForTimeout(400); await foto('7-visados', false);
   await p.goto(BASE + '#viajes'); await p.fill('[name=desde]', '2026-10-01'); await p.waitForTimeout(300);
   console.log('Estados:', (await p.textContent('.estados')).replace(/\s+/g, ' '));
-  await p.goto(BASE + '#catalogos'); await p.waitForTimeout(300); await foto('8-catalogos');
+  await p.goto(BASE + '#catalogos'); await p.waitForTimeout(300);
+  // Usuarios: crear, cambiar rol y desactivar
+  await p.click('summary:has-text("Usuarios")');
+  await p.fill('#fUsuario [name=nombre]', 'Juan Pérez'); await p.fill('#fUsuario [name=usuario]', 'juan'); await p.fill('#fUsuario [name=clave]', '123456');
+  await p.click('#fUsuario .primario'); await p.waitForTimeout(300);
+  const fila = '#usuarios tr:has-text("juan")';
+  await p.selectOption(`${fila} [data-u=rol]`, 'admin'); await p.waitForTimeout(200);
+  await p.fill(`${fila} [data-u=nombre]`, 'Juan Pérez (depósito)'); await p.press(`${fila} [data-u=nombre]`, 'Tab'); await p.waitForTimeout(200);
+  await p.uncheck(`${fila} [data-u=activo]`); await p.waitForTimeout(300);
+  console.log('Usuarios:', (await p.$$eval('#usuarios tbody tr', l => l.map(tr => [...tr.querySelectorAll('input,select,td')].map(x => x.type === 'checkbox' ? (x.checked ? 'activo' : 'inactivo') : (x.value ?? '')).filter(Boolean).join('/')))).join(' | '));
+  await foto('8-catalogos');
+  await p.click('#menuBtn'); await p.click('#miClave'); await p.waitForSelector('#dlg[open]'); await foto('8b-clave', false);
+  await p.click('#fClave [value=no]');
 
   await p.setViewportSize({ width: 390, height: 844 });
   await p.goto(BASE + '#inicio'); await p.waitForSelector('.kpis'); await p.click('.kpi.k-visados');
