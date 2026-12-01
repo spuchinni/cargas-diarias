@@ -781,16 +781,18 @@ ${uso(x)}${ocultoTd(x)}</tr>`).join('') || '<tr><td colspan="4" class="vacio">Va
 function usuariosLista() {
   const box = $('#usuarios'); if (!box) return;
   if (box.contains(document.activeElement)) return; // no pisar lo que se está escribiendo
-  const us = [...S.usuarios].sort((a, b) => (a.nombre || '').localeCompare(b.nombre || ''));
-  box.innerHTML = `<div class="tabla"><table class="editable"><thead><tr><th>Nombre</th><th>Usuario</th><th>Rol</th><th>Activo</th></tr></thead><tbody>
+  const us = S.usuarios.filter(u => !u.reemplazado).sort((a, b) => (a.nombre || '').localeCompare(b.nombre || ''));
+  box.innerHTML = `<div class="tabla"><table class="editable"><thead><tr><th>Nombre</th><th>Usuario</th><th>Rol</th><th>Activo</th><th></th></tr></thead><tbody>
     ${us.map(u => { const yo = u.uid === S.yo.uid; return `<tr data-uid="${h(u.uid)}" class="${u.bloqueado ? 'bloqueado' : ''}">
       <td><input data-u="nombre" value="${h(u.nombre)}" aria-label="Nombre"></td>
       <td>${h(deMail(u.email))}${yo ? ' <span class="tag">tú</span>' : ''}</td>
       <td><select data-u="rol" ${yo ? 'disabled' : ''} aria-label="Rol"><option value="encargado" ${u.rol !== 'admin' ? 'selected' : ''}>Encargado</option><option value="admin" ${u.rol === 'admin' ? 'selected' : ''}>Administrador</option></select></td>
-      <td class="centro"><input type="checkbox" data-u="activo" ${u.bloqueado ? '' : 'checked'} ${yo ? 'disabled' : ''} aria-label="Activo"></td></tr>`; }).join('')}
+      <td class="centro"><input type="checkbox" data-u="activo" ${u.bloqueado ? '' : 'checked'} ${yo ? 'disabled' : ''} aria-label="Activo"></td>
+      <td>${yo ? '' : '<button type="button" class="boton chico nueva-clave">🔑 Nueva contraseña</button>'}</td></tr>`; }).join('')}
   </tbody></table></div>
-  <p class="info">Desactivar = no puede entrar más (sus viajes quedan). La contraseña la cambia cada uno desde ☰ → 🔑 Cambiar mi contraseña.
-    Si un encargado se la olvidó, desactívalo y créale un usuario nuevo (ej. <i>juan2</i>).</p>`;
+  <p class="info">Si alguien se olvida la contraseña, tócale <b>🔑 Nueva contraseña</b>, escribe una y pásasela: sigue entrando con el mismo usuario.
+    Cada uno también puede cambiar la suya desde ☰ → 🔑 Cambiar mi contraseña. Desactivar = no puede entrar más (sus viajes quedan).</p>`;
+  box.querySelectorAll('.nueva-clave').forEach(b => (b.onclick = () => darNuevaClave(S.usuarios.find(u => u.uid === b.closest('tr').dataset.uid))));
   box.querySelectorAll('[data-u]').forEach(inp => (inp.onchange = async () => {
     const uid = inp.closest('tr').dataset.uid, c = inp.dataset.u;
     const cambio = c === 'activo' ? { bloqueado: !inp.checked } : { [c]: inp.value.trim() };
@@ -798,6 +800,34 @@ function usuariosLista() {
     if (c === 'activo' && !inp.checked && !confirm('¿Desactivar este usuario? No va a poder entrar más.')) { inp.checked = true; return; }
     try { await Datos.guardarUsuario(uid, cambio); aviso('Usuario guardado ✔'); } catch (e) { aviso('No se pudo guardar: ' + e.message, true); }
   }));
+}
+
+// El administrador le da una contraseña nueva a otro usuario (sigue entrando con el mismo usuario).
+function darNuevaClave(u) {
+  if (!u) return;
+  const conMail = deMail(u.email).includes('@');
+  const d = $('#dlg');
+  d.innerHTML = `<form method="dialog" id="fNueva">
+    <h2>🔑 Nueva contraseña</h2>
+    ${conMail
+      ? `<p><b>${h(u.nombre)}</b> entra con su mail (${h(u.email)}). Le va a llegar un mail para que elija una contraseña nueva.</p>`
+      : `<p>Contraseña nueva para <b>${h(u.nombre)}</b> (usuario <b>${h(deMail(u.email))}</b>). Después pásasela: sigue entrando con el mismo usuario.</p>
+         <label>Contraseña nueva <small>(mínimo 6)</small><input name="nueva" minlength="6" required autocomplete="off"></label>`}
+    <div class="botones"><button class="primario" value="ok">${conMail ? 'Mandar el mail' : 'Guardar contraseña'}</button><button class="boton" value="no" formnovalidate>Cancelar</button></div>
+  </form>`;
+  const f = $('#fNueva');
+  f.onsubmit = async e => {
+    if (e.submitter?.value !== 'ok') return;
+    e.preventDefault();
+    const btn = f.querySelector('.primario'); btn.disabled = true;
+    try {
+      const r = await Datos.nuevaClave(u, f.nueva?.value);
+      d.close();
+      aviso(r === 'mail' ? `Mail enviado a ${u.email}.` : `Listo: ${deMail(u.email)} ya entra con la contraseña nueva.`);
+    } catch (er) { aviso('No se pudo: ' + er.message, true); btn.disabled = false; }
+  };
+  d.onclose = null;
+  d.showModal();
 }
 
 function cambiarMiClave() {

@@ -15,6 +15,12 @@ service cloud.firestore {
       allow write: if admin();
     }
 
+    // logins/<usuario>: con qué cuenta entra hoy cada usuario. Se lee antes de entrar (de a uno, sin listar).
+    match /logins/{usuario} {
+      allow get: if true;
+      allow write: if admin();
+    }
+
     // Recursos (fleteros, lugares, choferes): cualquier habilitado los agrega desde el viaje
     // y los corrige; borrar, solo el administrador.
     function recurso() { return request.resource.data.nombre is string && request.resource.data.nombre.size() > 0; }

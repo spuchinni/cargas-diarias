@@ -10,7 +10,9 @@ export const DEMO = !FIREBASE.apiKey || new URLSearchParams(location.search).has
 // Quien tiene mail real entra con su mail.
 export const DOMINIO = 'gestion-cargas.ada';
 export const aMail = u => (u.includes('@') ? u : `${u}@${DOMINIO}`).trim().toLowerCase();
-export const deMail = m => String(m || '').replace('@' + DOMINIO, '');
+// juan@dominio o juan.r2@dominio (cuenta nueva después de darle otra contraseña) → "juan".
+export const deMail = m => String(m || '').replace('@' + DOMINIO, '').replace(/\.r\d+$/, '');
+const clave = u => u.trim().toLowerCase(); // nombre de usuario como clave de "logins"
 
 function trozos(lista, n = 400) {
   const out = [];
@@ -42,7 +44,14 @@ async function crearFirebase() {
           rol: perfil?.bloqueado ? null : perfil?.rol || null, bloqueado: !!perfil?.bloqueado });
       });
     },
-    entrar: (usuario, clave) => A.signInWithEmailAndPassword(auth, aMail(usuario), clave),
+    // logins/<usuario> dice con qué cuenta entra hoy ese usuario (cambia al darle una contraseña nueva).
+    async entrar(usuario, pass) {
+      let mail = aMail(usuario);
+      if (!usuario.includes('@')) {
+        try { const l = await F.getDoc(ref('logins', clave(usuario))); if (l.exists()) mail = l.data().email; } catch (e) { /* prueba directo */ }
+      }
+      return A.signInWithEmailAndPassword(auth, mail, pass);
+    },
     salir: () => A.signOut(auth),
 
     // Colecciones de recursos: fleteros, lugares, choferes.
@@ -96,13 +105,34 @@ async function crearFirebase() {
       await A.reauthenticateWithCredential(u, A.EmailAuthProvider.credential(u.email, actual));
       await A.updatePassword(u, nueva);
     },
-    async crearUsuario(usuario, clave, nombre, rol) {
+    async crearUsuario(usuario, pass, nombre, rol) {
+      const mail = aMail(usuario);
+      const uid = await this._cuenta(mail, pass);
+      await F.setDoc(ref('usuarios', uid), { nombre, rol, email: mail, usuario: clave(usuario), version: 1 });
+      if (!usuario.includes('@')) await F.setDoc(ref('logins', clave(usuario)), { email: mail });
+    },
+    // Contraseña nueva para otro usuario: Firebase no deja cambiarla sin servidor, así que se crea
+    // una cuenta nueva (juan.r2@…) con esa contraseña, se copia el perfil y "juan" pasa a entrar con ella.
+    // La cuenta vieja queda bloqueada. Si entra con mail real, se le manda el mail para que la cambie.
+    async nuevaClave(u, pass) {
+      if (!u.email.endsWith('@' + DOMINIO)) { await A.sendPasswordResetEmail(auth, u.email); return 'mail'; }
+      const usuario = u.usuario || deMail(u.email);
+      const version = (u.version || 1) + 1;
+      const mail = `${usuario}.r${version}@${DOMINIO}`;
+      const uid = await this._cuenta(mail, pass);
+      await F.setDoc(ref('usuarios', uid), { nombre: u.nombre, rol: u.rol, email: mail, usuario, version, bloqueado: !!u.bloqueado, antes: u.uid });
+      await F.setDoc(ref('logins', usuario), { email: mail });
+      await F.setDoc(ref('usuarios', u.uid), { bloqueado: true, reemplazado: uid }, { merge: true });
+      return 'ok';
+    },
+    // Crea una cuenta con una segunda instancia de Firebase para no cerrar la sesión del administrador.
+    async _cuenta(mail, pass) {
       const sec = initializeApp(FIREBASE, 'alta-' + Date.now());
       const a2 = A.getAuth(sec);
       try {
-        const { user } = await A.createUserWithEmailAndPassword(a2, aMail(usuario), clave);
-        await F.setDoc(ref('usuarios', user.uid), { nombre, rol, email: aMail(usuario) });
+        const { user } = await A.createUserWithEmailAndPassword(a2, mail, pass);
         await A.signOut(a2);
+        return user.uid;
       } finally { deleteApp(sec); }
     },
   };
@@ -144,6 +174,7 @@ function crearDemo() {
     escucharUsuarios: cb => escuchar(() => cb(Object.values(st.usuarios))),
     guardarUsuario: async (uid, c) => { st.usuarios[uid] = { ...st.usuarios[uid], ...c }; guardar(); },
     cambiarClave: async () => {},
+    nuevaClave: async () => 'ok',
     crearUsuario: async (usuario, _c, nombre, rol) => { const i = nuevoId(); st.usuarios[i] = { uid: i, email: aMail(usuario), nombre, rol }; guardar(); },
   };
 }
