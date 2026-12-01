@@ -18,7 +18,7 @@ Publicada en https://spuchinni.github.io/cargas-diarias/ (GitHub Pages) con Fire
   Un viaje se cierra solo cuando la planilla de HR lo visa, o a mano con **✅ Cerrar viaje** (= recepción en ADA: se pone la fecha y, si se tiene, el N° de HR; queda visado o visado con demora).
 - **Recursos**: fleteros, lugares y choferes arrancan vacíos. Se agregan desde el viaje con ＋
   (aviso de "recurso nuevo" y de nombres parecidos) o desde ⚙️ Catálogos. Fijos: REPARTO ADA
-  (origen de los viajes de ADA) y ADA CTES (destino que se visa). Los choferes van por fletero.
+  y ADA CTES (destino que se visa); el origen de cada tramo (dónde carga) se elige siempre. Los choferes van por fletero.
 - **Administrador**: 📥 HR recibidas (subir el Excel, ver HR sin viaje), 📊 Resumen,
   ⚙️ Catálogos (fleteros con sus otros nombres de la planilla de HR, lugares con zona y si se
   visan, choferes, usuarios).

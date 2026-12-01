@@ -345,8 +345,8 @@ function cerrarViaje(v) {
 }
 
 // ───────────── nuevo viaje / editar / sigue viaje ─────────────
-function opcionesLugares(elegido, sinFijo) {
-  const l = visibles(todosLugares()).filter(x => !(sinFijo && x.id === 'repartoada'));
+function opcionesLugares(elegido) {
+  const l = visibles(todosLugares());
   return `<option value="">Elegir…</option>` + ZONAS.map(z => {
     const de = l.filter(x => (x.zona || 'otro') === z.id);
     return de.length ? `<optgroup label="${z.nombre}">${de.map(x => `<option value="${h(x.id)}" ${x.id === elegido ? 'selected' : ''}>${h(x.nombre)}</option>`).join('')}</optgroup>` : '';
@@ -357,7 +357,7 @@ function opcionesLugares(elegido, sinFijo) {
 function campoLugares(campo, ids) {
   const vals = ids.length ? ids : [''];
   return `<div class="lugares" data-campo="${campo}">${vals.map((id, i) => `
-    <div class="conboton"><select>${opcionesLugares(id, campo === 'destinos' ? false : true)}</select>
+    <div class="conboton"><select>${opcionesLugares(id)}</select>
       <button type="button" class="boton mas-lugar" title="Agregar un lugar nuevo">＋</button>
       ${i ? '<button type="button" class="boton quitar-lugar" title="Quitar">✕</button>' : ''}</div>`).join('')}
     <button type="button" class="link otro-lugar">+ otro ${campo === 'origenes' ? 'lugar de carga' : 'destino'}</button></div>`;
@@ -365,17 +365,13 @@ function campoLugares(campo, ids) {
 
 function htmlTramo(t, n, total, tipo) {
   const resumen = `${fechaAr(t.fecha).slice(0, 5)} · ${lugares(t.origenes) || '¿origen?'} → ${lugares(t.destinos) || '¿destino?'}`;
-  const fijo = n === 0 && tipo === 'ada' ? 'repartoada' : '';
   return `<details class="tramo" data-tid="${h(t.id)}" ${n === total - 1 ? 'open' : ''}>
     <summary><b>Tramo ${n + 1}</b>${n ? ' · sigue viaje' : ''} <span class="res">${h(resumen)}</span></summary>
     ${total > 1 ? '<button type="button" class="link quitar">Quitar tramo</button>' : ''}
-    <div class="fila3 ${fijo ? 'sin-origen' : ''}">
-      <label>${fijo ? 'Fecha de salida' : 'Fecha de carga'} <input type="date" name="fecha" value="${h(t.fecha)}" max="${sumarDias(hoy(), 1)}"></label>
-      ${fijo
-        // Viaje de ADA: el primer tramo sale del reparto (lo dice el botón de arriba), no se muestra el origen.
-        ? `<div hidden data-campo="origenes" data-fijo="${fijo}"></div>`
-        : `<div class="campo"><span class="etq">Origen</span>${campoLugares('origenes', t.origenes || [])}</div>`}
-      <div class="campo"><span class="etq">${fijo ? 'Después del reparto va a' : 'Destino'}</span>${campoLugares('destinos', t.destinos || [])}</div>
+    <div class="fila3">
+      <label>Fecha de carga <input type="date" name="fecha" value="${h(t.fecha)}" max="${sumarDias(hoy(), 1)}"></label>
+      <div class="campo"><span class="etq">Origen <small>(dónde carga)</small></span>${campoLugares('origenes', t.origenes || [])}</div>
+      <div class="campo"><span class="etq">Destino</span>${campoLugares('destinos', t.destinos || [])}</div>
     </div>
     <details class="masdatos" ${t.embarque || t.aclaracion ? 'open' : ''}><summary>N° de embarque / HM y aclaración</summary>
       <div class="fila2">
@@ -393,7 +389,7 @@ function pantallaViaje() {
   const sigue = !!q.get('sigue');
   const v = base ? JSON.parse(JSON.stringify(base)) : { tipo: 'ada', fletero: '', chofer: '', tramos: [] };
   const sugerido = prev => (prev?.destinos || []).filter(d => d !== 'adactes' && lugar(d)?.zona !== 'cli');
-  if (!base) v.tramos.push({ id: nuevoId(), fecha: hoy(), origenes: ['repartoada'], destinos: [] });
+  if (!base) v.tramos.push({ id: nuevoId(), fecha: hoy(), origenes: [], destinos: [] });
   if (sigue) v.tramos.push({ id: nuevoId(), fecha: hoy(), origenes: sugerido(v.tramos.at(-1)), destinos: [] });
 
   $('#app').innerHTML = `
@@ -419,7 +415,6 @@ function pantallaViaje() {
   const tipo = () => f.tipo.value;
   const leerCampo = (box, campo) => {
     const c = box.querySelector(`[data-campo=${campo}]`);
-    if (c.dataset.fijo) return [c.dataset.fijo];
     return [...new Set([...c.querySelectorAll('select')].map(s => s.value).filter(Boolean))];
   };
   const leerTramos = () => [...f.querySelectorAll('.tramo')].map(box => ({
@@ -464,7 +459,7 @@ function pantallaViaje() {
     }
     if (t.closest('.otro-lugar')) {
       const box = t.closest('[data-campo]');
-      t.insertAdjacentHTML('beforebegin', `<div class="conboton"><select>${opcionesLugares('', box.dataset.campo === 'origenes')}</select>
+      t.insertAdjacentHTML('beforebegin', `<div class="conboton"><select>${opcionesLugares('')}</select>
         <button type="button" class="boton mas-lugar" title="Agregar un lugar nuevo">＋</button>
         <button type="button" class="boton quitar-lugar" title="Quitar">✕</button></div>`);
       return;
@@ -478,19 +473,15 @@ function pantallaViaje() {
       // refresca todas las listas de lugares conservando lo elegido
       f.querySelectorAll('[data-campo] select').forEach(s => {
         const val = s === sel ? i : s.value;
-        s.innerHTML = opcionesLugares(val, s.closest('[data-campo]').dataset.campo === 'origenes');
+        s.innerHTML = opcionesLugares(val);
       });
     }
   });
   f.querySelectorAll('[name=tipo]').forEach(r => (r.onchange = () => {
     const l = leerTramos();
-    if (r.value === 'tercero') {
-      l[0].origenes = l[0].origenes.filter(x => x !== 'repartoada');
-      if (!l[0].destinos.length) l[0].destinos = ['adactes'];
-    } else {
-      l[0].origenes = ['repartoada'];
-      if (l.length === 1 && l[0].destinos.join() === 'adactes') l[0].destinos = [];
-    }
+    // Tercero: normalmente carga en Buenos Aires y viene a ADA, se propone ese destino.
+    if (r.value === 'tercero') { if (!l[0].destinos.length) l[0].destinos = ['adactes']; }
+    else if (l.length === 1 && l[0].destinos.join() === 'adactes') l[0].destinos = [];
     dibujarTramos(l);
   }));
   $('#masTramo').onclick = () => {
@@ -731,7 +722,7 @@ function pantallaCatalogos() {
     ${fl.map(x => `<tr data-id="${h(x.id)}"><td><input data-c="nombre" value="${h(x.nombre)}"></td><td><input data-c="alias" value="${h((x.alias || []).join(', '))}"></td>${uso(x)}${ocultoTd(x)}</tr>`).join('') || '<tr><td colspan="4" class="vacio">Vacío. Se agregan desde el viaje o con el botón.</td></tr>'}
     </tbody></table></div><button class="boton agregar" data-col="fleteros">+ Agregar fletero</button></details>
   <details class="tarjeta"><summary><h2>📍 Lugares (${n(lu)} + 2 fijos)</h2></summary>
-    <p class="info">Fijos: <b>REPARTO ADA</b> (origen de los viajes de ADA) y <b>ADA CTES</b>.</p>
+    <p class="info">Fijos: <b>REPARTO ADA</b> y <b>ADA CTES</b>.</p>
     <div class="tabla"><table class="editable" data-col="lugares"><thead><tr><th>Nombre</th><th>Zona</th><th>Usos</th><th>Oculto</th></tr></thead><tbody>
     ${lu.map(x => `<tr data-id="${h(x.id)}"><td><input data-c="nombre" value="${h(x.nombre)}"></td>
       <td><select data-c="zona">${ZONAS.filter(z => z.id !== 'ada').map(z => `<option value="${z.id}" ${x.zona === z.id ? 'selected' : ''}>${z.nombre}</option>`).join('')}</select></td>

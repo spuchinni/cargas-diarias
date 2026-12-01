@@ -46,13 +46,9 @@ const BASE = 'http://app.local/?demo';
   await p.click('#fRec .primario'); await p.waitForSelector('#dlg:not([open])', { state: 'attached' });
   await recurso('#nuevoChofer', 'Perez Carlos');
   await fecha('2026-10-28');
-  await recurso(`${T} [data-campo=destinos] .mas-lugar`, 'Las Marías', 'mis', false);
-  await foto('3-nuevo-ada', false);
-  await guardar();
-  // Sigue: Las Marías → Buenos Aires
-  await p.hover('.vcard'); await p.click('.vcard >> text=Sigue viaje'); await p.waitForSelector('#fViaje');
-  await fecha('2026-10-29');
+  await recurso(`${T} [data-campo=origenes] .mas-lugar`, 'Las Marías', 'mis', false);
   await recurso(`${T} [data-campo=destinos] .mas-lugar`, 'Buenos Aires', 'bsas', false);
+  await foto('3-nuevo-ada', false);
   await guardar();
   // Sigue: CEPAS + POMPEYA → ADA CTES con embarque
   await p.hover('.vcard'); await p.click('.vcard >> text=Sigue viaje'); await p.waitForSelector('#fViaje');
@@ -79,7 +75,8 @@ const BASE = 'http://app.local/?demo';
   await p.selectOption(`${T} [data-campo=origenes] select`, { label: 'BRANCA' });
   await guardar();
   await nuevo(); await recurso('#nuevoFletero', 'Yaya'); await fecha('2026-11-30');
-  await recurso(`${T} [data-campo=destinos] .mas-lugar`, 'Chodorge', 'mis', false);
+  await recurso(`${T} [data-campo=origenes] .mas-lugar`, 'Chodorge', 'mis', false);
+  await p.selectOption(`${T} [data-campo=destinos] select`, { label: 'BUENOS AIRES' });
   await guardar();
   // Repetido: avisa que ya existe
   await nuevo(); await recurso('#nuevoFletero', 'YAYA');
