@@ -1,7 +1,6 @@
 // Capa de datos: Firebase (Auth + Firestore) o modo demostración (localStorage).
 // Las pantallas solo usan las funciones de "Datos".
 import { FIREBASE } from './config.js';
-import { SEMILLA } from './semilla.js';
 import { id as nuevoId } from './util.js';
 
 const FB = 'https://www.gstatic.com/firebasejs/10.12.2/';
@@ -45,14 +44,12 @@ async function crearFirebase() {
     entrar: (usuario, clave) => A.signInWithEmailAndPassword(auth, aMail(usuario), clave),
     salir: () => A.signOut(auth),
 
-    escucharCatalogos: cb => F.onSnapshot(ref('config', 'catalogos'), s => cb(s.exists() ? s.data() : null)),
-    guardarCatalogos: cat => F.setDoc(ref('config', 'catalogos'), limpio(cat)),
-
-    escucharChoferes: (cb, err) => lista(F.collection(db, 'choferes'), cb, err),
-    async guardarChofer(ch) {
-      const { id, ...d } = ch;
-      if (id) return F.setDoc(ref('choferes', id), limpio(d), { merge: true });
-      const r = await F.addDoc(F.collection(db, 'choferes'), limpio(d));
+    // Colecciones de recursos: fleteros, lugares, choferes.
+    escuchar: (col, cb, err) => lista(F.collection(db, col), cb, err),
+    async guardar(col, doc) {
+      const { id, ...d } = doc;
+      if (id) { await F.setDoc(ref(col, id), limpio(d), { merge: true }); return id; }
+      const r = await F.addDoc(F.collection(db, col), { ...limpio(d), creado: Date.now() });
       return r.id;
     },
 
@@ -104,12 +101,12 @@ async function crearFirebase() {
 
 // ───────────────────────── Demostración ─────────────────────────
 function crearDemo() {
-  const CLAVE = 'cargas_demo_v2';
+  const CLAVE = 'cargas_demo_v3';
   const rol = new URLSearchParams(location.search).get('rol') === 'encargado' ? 'encargado' : 'admin';
   const yo = { uid: 'demo-' + rol, email: 'demo', nombre: rol === 'admin' ? 'Administrador (demo)' : 'Encargado (demo)', rol };
   let st;
   try { st = JSON.parse(localStorage.getItem(CLAVE)); } catch (e) { st = null; }
-  st = st || { catalogos: SEMILLA, viajes: {}, choferes: {}, recepciones: {}, usuarios: { [yo.uid]: yo } };
+  st = st || { fleteros: {}, lugares: {}, choferes: {}, viajes: {}, recepciones: {}, usuarios: { [yo.uid]: yo } };
   let dentro = sessionStorage.getItem('demo_dentro') === '1';
   let alCambiar = () => {};
   const subs = new Set();
@@ -123,10 +120,8 @@ function crearDemo() {
     alEntrar(cb) { alCambiar = cb; setTimeout(() => cb(dentro ? yo : null)); return () => {}; },
     entrar: async () => { dentro = true; sessionStorage.setItem('demo_dentro', '1'); alCambiar(yo); },
     salir: async () => { dentro = false; sessionStorage.removeItem('demo_dentro'); alCambiar(null); },
-    escucharCatalogos: cb => escuchar(() => cb(st.catalogos)),
-    guardarCatalogos: async c => { st.catalogos = limpio(c); guardar(); },
-    escucharChoferes: cb => escuchar(() => cb(Object.values(st.choferes))),
-    guardarChofer: async ch => { const i = ch.id || nuevoId(); st.choferes[i] = { ...limpio(ch), id: i }; guardar(); return i; },
+    escuchar: (col, cb) => escuchar(() => cb(Object.values(st[col] || {}))),
+    guardar: async (col, d) => { const i = d.id || nuevoId(); st[col] = st[col] || {}; st[col][i] = { ...(st[col][i] || {}), ...limpio(d), id: i }; guardar(); return i; },
     escucharViajes: (desde, cb) => escuchar(() => cb(Object.values(st.viajes).filter(v => v.ultima >= desde || v.cerrado === false))),
     guardarViaje: async (v, u) => {
       if (v.id) { st.viajes[v.id] = { ...st.viajes[v.id], ...limpio(v), editado: Date.now(), editadoPor: u.nombre }; guardar(); return v.id; }

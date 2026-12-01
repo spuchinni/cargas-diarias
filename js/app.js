@@ -1,13 +1,15 @@
 import { Datos, DEMO, deMail } from './datos.js';
-import { SEMILLA, ZONAS, TIPOS, migrarCatalogo, VERSION_CAT } from './semilla.js';
+import { ZONAS, TIPOS, LUGARES_FIJOS } from './semilla.js';
 import { cruzar, leerPlanillaHR, ESTADOS, LIMITE_HS } from './cruce.js';
 import { hoy, fechaAr, sumarDias, dias, norm, id as nuevoId } from './util.js';
 
 // ───────────── estado ─────────────
 const S = {
-  yo: null, cat: null, viajes: [], choferes: [], recs: [], usuarios: [],
+  yo: null, viajes: [], fleteros: [], lugaresCol: [], choferes: [], recs: [], usuarios: [],
+  listo: { fleteros: false, lugares: false, choferes: false, viajes: false },
   desde: sumarDias(hoy(), -60),            // período que se baja de la base (más los viajes abiertos)
   filtro: { desde: sumarDias(hoy(), -15), hasta: '', fletero: '', tipo: '', estado: '', texto: '' },
+  pestaña: 'faltan',
   cruce: { porCarga: {}, sobrantes: [], hasta: '' },
 };
 let bajas = [];
@@ -16,13 +18,18 @@ const cerrando = new Set();
 const $ = s => document.querySelector(s);
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const esAdmin = () => S.yo?.rol === 'admin';
-const fletero = i => S.cat?.fleteros.find(x => x.id === i)?.nombre || '';
+const todosLugares = () => [...LUGARES_FIJOS, ...S.lugaresCol];
+const cat = () => ({ fleteros: S.fleteros, lugares: todosLugares() });
+const fletero = i => S.fleteros.find(x => x.id === i)?.nombre || '';
 const chofer = i => S.choferes.find(x => x.id === i)?.nombre || '';
-const lugar = i => S.cat?.lugares.find(x => x.id === i);
+const lugar = i => todosLugares().find(x => x.id === i);
 const lugares = ids => (ids || []).map(i => lugar(i)?.nombre).filter(Boolean).join(' + ');
-const visibles = l => (l || []).filter(x => !x.oculto).sort((a, b) => a.nombre.localeCompare(b.nombre));
+const porNombre = (a, b) => a.nombre.localeCompare(b.nombre);
+const visibles = l => (l || []).filter(x => !x.oculto).sort(porNombre);
 const plata = n => n == null ? '' : '$ ' + Math.round(n).toLocaleString('es-AR');
 const ayer = () => sumarDias(hoy(), -1);
+const hace = f => { const d = dias(f, hoy()); return d <= 0 ? 'hoy' : d === 1 ? 'ayer' : `hace ${d} días`; };
+const iniciales = s => (s || '?').split(/\s+/).filter(Boolean).slice(0, 2).map(p => p[0]).join('');
 
 function aviso(txt, malo) {
   const a = $('#aviso');
@@ -55,6 +62,55 @@ const EST_VIAJE = {
   terminado: { txt: 'Terminado', ico: '🏁', orden: 6 },
 };
 
+// ───────────── agregar un recurso nuevo (con advertencia) ─────────────
+// tipo: 'fleteros' | 'lugares' | 'choferes'. Devuelve el id nuevo (o el existente si ya estaba).
+const QUE = { fleteros: 'un fletero', lugares: 'un lugar', choferes: 'un chofer' };
+function agregarRecurso(tipo, extra = {}) {
+  return new Promise(ok => {
+    const d = $('#dlg');
+    const lista = tipo === 'fleteros' ? S.fleteros : tipo === 'choferes' ? S.choferes.filter(c => c.fletero === extra.fletero) : todosLugares();
+    d.innerHTML = `<form method="dialog" id="fRec">
+      <h2>➕ Agregar ${QUE[tipo]}</h2>
+      <p class="advertencia">⚠️ Estás por agregar <b>un recurso nuevo</b> a la base${tipo === 'choferes' ? ` (chofer de <b>${h(fletero(extra.fletero))}</b>)` : ''}.
+        Fíjate que no exista ya con otro nombre: queda para todos.</p>
+      <label>${tipo === 'choferes' ? 'Nombre y apellido' : 'Nombre'} <input name="nombre" required autocomplete="off" list="dlgLista"></label>
+      <datalist id="dlgLista">${lista.map(x => `<option value="${h(x.nombre)}">`).join('')}</datalist>
+      <p class="parecidos" id="parecidos"></p>
+      ${tipo === 'lugares' ? `
+        <label>Zona <select name="zona">${ZONAS.filter(z => z.id !== 'ada').map(z => `<option value="${z.id}" ${z.id === extra.zona ? 'selected' : ''}>${z.nombre}</option>`).join('')}</select></label>
+        <label class="check"><input type="checkbox" name="cruza"> Se recibe en ADA o es entrega directa a cliente (se visa con la planilla de HR)</label>` : ''}
+      <div class="botones"><button class="primario" value="ok">Sí, agregar</button><button class="boton" value="no" formnovalidate>Cancelar</button></div>
+    </form>`;
+    const f = $('#fRec');
+    const zona = f.zona;
+    if (zona) zona.onchange = () => { f.cruza.checked = zona.value === 'cli'; };
+    if (zona) f.cruza.checked = zona.value === 'cli';
+    f.nombre.oninput = () => {
+      const n = norm(f.nombre.value);
+      const pa = n.length > 2 ? lista.filter(x => norm(x.nombre).includes(n) || n.includes(norm(x.nombre))).slice(0, 4) : [];
+      $('#parecidos').innerHTML = pa.length ? `Ya hay parecidos: <b>${pa.map(x => h(x.nombre)).join('</b>, <b>')}</b>` : '';
+    };
+    d.onclose = async () => {
+      if (d.returnValue !== 'ok') return ok(null);
+      const nombre = f.nombre.value.trim().toUpperCase().replace(/\s+/g, ' ');
+      if (!nombre) return ok(null);
+      const ya = lista.find(x => norm(x.nombre) === norm(nombre));
+      if (ya) { aviso(`"${ya.nombre}" ya existía: quedó elegido.`); return ok(ya.id); }
+      const doc = { nombre, ...(tipo === 'choferes' ? { fletero: extra.fletero } : {}),
+        ...(tipo === 'lugares' ? { zona: f.zona.value, cruza: f.cruza.checked } : {}), ...(tipo === 'fleteros' ? { alias: [] } : {}),
+        agregadoPor: S.yo.nombre };
+      try {
+        const i = await Datos.guardar(tipo, doc);
+        const col = tipo === 'lugares' ? 'lugaresCol' : tipo;
+        S[col] = [...S[col].filter(x => x.id !== i), { ...doc, id: i }];
+        aviso(`${nombre} agregado ✔`); ok(i);
+      } catch (er) { aviso('No se pudo agregar: ' + er.message, true); ok(null); }
+    };
+    d.showModal();
+    f.nombre.focus();
+  });
+}
+
 // ───────────── arranque ─────────────
 if (DEMO) $('#demo').hidden = false;
 
@@ -73,26 +129,25 @@ Datos.alEntrar(u => {
 function suscribir() {
   bajas.forEach(f => f());
   const err = e => aviso('Error con la base: ' + e.message, true);
+  const marca = k => { S.listo[k] = true; recalcular(); };
   bajas = [
-    Datos.escucharCatalogos(c => {
-      S.cat = c ? migrarCatalogo(c) : SEMILLA;
-      if ((!c || c.v !== VERSION_CAT) && esAdmin()) Datos.guardarCatalogos(S.cat);
-      recalcular();
-    }),
-    Datos.escucharChoferes(l => { S.choferes = l; recalcular(); }, err),
-    Datos.escucharViajes(S.desde, l => { S.viajes = l; recalcular(); }, err),
+    Datos.escuchar('fleteros', l => { S.fleteros = l; marca('fleteros'); }, err),
+    Datos.escuchar('lugares', l => { S.lugaresCol = l; marca('lugares'); }, err),
+    Datos.escuchar('choferes', l => { S.choferes = l; marca('choferes'); }, err),
+    Datos.escucharViajes(S.desde, l => { S.viajes = l; marca('viajes'); }, err),
     Datos.escucharRecepciones(sumarDias(S.desde, -5), l => { S.recs = l; recalcular(); }, err),
   ];
   if (esAdmin()) bajas.push(Datos.escucharUsuarios(l => { S.usuarios = l; usuariosLista(); }));
 }
 
 function recalcular() {
-  if (!S.cat) return;
-  S.cruce = cruzar(tramosPlanos(S.viajes), S.recs, S.cat, hoy());
+  if (!Object.values(S.listo).every(Boolean)) return;
+  S.cruce = cruzar(tramosPlanos(S.viajes), S.recs, cat(), hoy());
   autoCerrar();
   // En los formularios no se redibuja (se perdería lo que se está escribiendo).
   if (ruta() === 'viaje' && $('#fViaje')) return;
   if (ruta() === 'catalogos' && $('#fUsuario')) return usuariosLista();
+  if ($('#dlg').open) return;
   ir();
 }
 
@@ -136,7 +191,7 @@ $('#menuBtn').onclick = e => {
 document.addEventListener('click', e => { if (!e.target.closest('#menuLista')) cerrarMenu(); });
 
 function ir() {
-  if (!S.cat || !S.yo?.rol) return;
+  if (!S.yo?.rol || !Object.values(S.listo).every(Boolean)) return;
   const r = RUTAS[ruta()];
   (r && (!r.admin || esAdmin()) ? r.fn : pantallaInicio)();
 }
@@ -175,41 +230,71 @@ function pantallaSinPermiso() {
 // ───────────── inicio ─────────────
 function tarjetaViaje(v) {
   const e = estadoViaje(v), E = EST_VIAJE[e] || {};
-  const tramos = (v.tramos || []).map((t, n) => {
+  const ult = v.tramos?.at(-1) || {};
+  const tramos = (v.tramos || []).map(t => {
     const p = estadoTramo(v, t);
-    const vis = p.estado && !['noaplica'].includes(p.estado);
+    const vis = p.estado && p.estado !== 'noaplica';
     return `<li><span class="tf">${fechaAr(t.fecha).slice(0, 5)}</span>
       <span class="tr">${h(lugares(t.origenes))} → <b>${h(lugares(t.destinos))}</b>${t.embarque ? ` <span class="tag">N° ${h(t.embarque)}</span>` : ''}
       ${t.aclaracion ? `<small class="det">${h(t.aclaracion)}</small>` : ''}</span>
-      ${vis ? `<span class="estado e-${p.estado}">${ESTADOS[p.estado].ico} ${ESTADOS[p.estado].txt}</span>` : ''}</li>`;
+      ${vis ? `<span class="estado mini e-${p.estado}" title="${ESTADOS[p.estado].txt}">${ESTADOS[p.estado].ico}</span>` : ''}</li>`;
   }).join('');
   const abierto = !v.cerrado;
-  return `<article class="viaje">
-    <header><div><b>${h(fletero(v.fletero))}</b>${v.chofer ? ` · ${h(chofer(v.chofer))}` : ''}
-      <span class="tag t-${v.tipo}">${h(TIPOS[v.tipo]?.corto || '')}</span></div>
-      <span class="estado e-${e}">${E.ico} ${E.txt}</span></header>
-    <ol class="tramos">${tramos}</ol>
-    <footer>
-      ${abierto ? `<a class="boton chico" href="#viaje?sigue=${encodeURIComponent(v.id)}">➕ Sigue viaje</a>` : ''}
-      <a class="link" href="#viaje?id=${encodeURIComponent(v.id)}">Editar</a>
-      ${abierto ? `<button class="link terminar" data-id="${h(v.id)}">Terminar viaje</button>` : ''}
-    </footer></article>`;
+  return `<article class="vcard b-${e}" tabindex="0">
+    <div class="vc-top">
+      <span class="avatar t-${v.tipo}">${h(iniciales(fletero(v.fletero)))}</span>
+      <div class="vc-quien"><b>${h(fletero(v.fletero) || 'Sin fletero')}</b>
+        <small>${h(TIPOS[v.tipo]?.corto || '')}${v.chofer ? ' · ' + h(chofer(v.chofer)) : ''}</small></div>
+      <span class="estado e-${e}">${E.ico} ${E.txt}</span>
+    </div>
+    <div class="vc-ruta">${h(lugares(ult.origenes))} <span class="flecha">→</span> <b>${h(lugares(ult.destinos))}</b></div>
+    <div class="vc-pie"><span class="pasos">${(v.tramos || []).map(t => `<i class="${estadoTramo(v, t).estado || ''}"></i>`).join('')}</span>
+      <small>${v.tramos.length > 1 ? `${v.tramos.length} tramos · ` : ''}${hace(ult.fecha)}</small></div>
+    <div class="vc-mas"><div>
+      <ol class="tramos">${tramos}</ol>
+      <div class="vc-acciones">
+        ${abierto ? `<a class="boton chico" href="#viaje?sigue=${encodeURIComponent(v.id)}">➕ Sigue viaje</a>` : ''}
+        <a class="link" href="#viaje?id=${encodeURIComponent(v.id)}">Editar</a>
+        ${abierto ? `<button class="link terminar" data-id="${h(v.id)}">Terminar viaje</button>` : ''}
+      </div>
+    </div></div>
+  </article>`;
 }
 
 function pantallaInicio() {
   const abiertos = S.viajes.filter(v => !v.cerrado);
-  const faltan = abiertos.filter(v => ['pendiente', 'demorado', 'sinrecepcion', 'sindatos'].includes(estadoViaje(v)))
-    .sort((a, b) => EST_VIAJE[estadoViaje(a)].orden - EST_VIAJE[estadoViaje(b)].orden || a.ultima.localeCompare(b.ultima));
-  const enRuta = abiertos.filter(v => estadoViaje(v) === 'enruta').sort((a, b) => a.ultima.localeCompare(b.ultima));
-  const deAyer = S.viajes.filter(v => (v.tramos || []).some(t => t.fecha === ayer()));
-  const sec = (titulo, l, vacio) => `<section class="bloque"><h2>${titulo} <span class="cuenta">${l.length}</span></h2>
-    ${l.length ? `<div class="grilla">${l.map(tarjetaViaje).join('')}</div>` : `<p class="vacio">${vacio}</p>`}</section>`;
+  const orden = (a, b) => EST_VIAJE[estadoViaje(a)].orden - EST_VIAJE[estadoViaje(b)].orden || a.ultima.localeCompare(b.ultima);
+  const hace7 = sumarDias(hoy(), -7);
+  const grupos = {
+    faltan: { ico: '⏳', txt: 'Faltan llegar', sub: 'a ADA', vacio: 'Nada pendiente de llegar. 👍',
+      l: abiertos.filter(v => ['pendiente', 'demorado', 'sinrecepcion', 'sindatos'].includes(estadoViaje(v))).sort(orden) },
+    ruta: { ico: '🛣️', txt: 'En ruta', sub: 'sin carga de vuelta', vacio: 'Ningún viaje en ruta.',
+      l: abiertos.filter(v => estadoViaje(v) === 'enruta').sort(orden) },
+    ayer: { ico: '📅', txt: 'Ayer', sub: fechaAr(ayer()), vacio: 'Ayer no se registró nada.',
+      l: S.viajes.filter(v => (v.tramos || []).some(t => t.fecha === ayer())).sort(orden) },
+    visados: { ico: '✅', txt: 'Llegaron', sub: 'últimos 7 días', vacio: 'Todavía nada visado esta semana.',
+      l: S.viajes.filter(v => ['visado', 'demora'].includes(estadoViaje(v)) && v.ultima >= hace7).sort((a, b) => b.ultima.localeCompare(a.ultima)) },
+  };
+  const demorados = grupos.faltan.l.filter(v => ['demorado', 'sinrecepcion'].includes(estadoViaje(v))).length;
+  const g = grupos[S.pestaña] || grupos.faltan;
+  const h0 = new Date().getHours();
   $('#app').innerHTML = `
-  <div class="titulo"><h1>Inicio</h1><a class="primario grande" href="#viaje">➕ Nuevo viaje</a></div>
-  ${S.cruce.hasta ? `<p class="info">Planilla de HR recibidas cargada hasta el <b>${fechaAr(S.cruce.hasta)}</b>.</p>` : ''}
-  ${sec('⏳ Faltan llegar a ADA', faltan, 'Nada pendiente de llegar.')}
-  ${sec('🛣️ En ruta (sin carga de vuelta todavía)', enRuta, 'Ningún viaje en ruta.')}
-  ${sec(`📅 Movimientos de ayer (${fechaAr(ayer())})`, deAyer, 'Ayer no se registró nada.')}`;
+  <div class="saludo">
+    <div><h1>${h0 < 12 ? 'Buen día' : h0 < 20 ? 'Buenas tardes' : 'Buenas noches'}, ${h(S.yo.nombre.split(' ')[0])}</h1>
+      <p>${new Date().toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long' })}
+      ${S.cruce.hasta ? ` · HR recibidas hasta el <b>${fechaAr(S.cruce.hasta)}</b>` : ''}</p></div>
+    <a class="primario grande nuevo" href="#viaje">➕ Nuevo viaje</a>
+  </div>
+  <div class="kpis" role="tablist">
+    ${Object.entries(grupos).map(([k, x]) => `<button class="kpi k-${k} ${S.pestaña === k ? 'activo' : ''}" role="tab" aria-selected="${S.pestaña === k}" data-k="${k}">
+      <span class="k-ico">${x.ico}</span><span class="k-num">${x.l.length}</span><span class="k-txt">${x.txt}<small>${x.sub}</small></span>
+      ${k === 'faltan' && demorados ? `<span class="k-alerta">${demorados} demorado${demorados > 1 ? 's' : ''}</span>` : ''}</button>`).join('')}
+  </div>
+  <section class="lista-viajes">
+    ${g.l.length ? `<div class="grilla">${g.l.map(tarjetaViaje).join('')}</div>` : `<div class="vacio-grande"><span>${g.ico}</span><p>${g.vacio}</p>
+      ${S.viajes.length ? '' : '<a class="primario" href="#viaje">➕ Cargar el primer viaje</a>'}</div>`}
+  </section>`;
+  document.querySelectorAll('.kpi').forEach(b => (b.onclick = () => { S.pestaña = b.dataset.k; pantallaInicio(); }));
 }
 
 document.addEventListener('click', async e => {
@@ -218,34 +303,50 @@ document.addEventListener('click', async e => {
     if (!confirm('¿Terminar este viaje? (por ejemplo, volvió vacío o no viene a ADA)')) return;
     try { await Datos.guardarViaje({ id: t.dataset.id, cerrado: true }, S.yo); aviso('Viaje terminado.'); }
     catch (er) { aviso('No se pudo: ' + er.message, true); }
+    return;
   }
+  // En pantallas táctiles la tarjeta se abre tocándola.
+  const c = e.target.closest('.vcard');
+  if (c && !e.target.closest('a, button')) c.classList.toggle('abierta');
 });
 
 // ───────────── nuevo viaje / editar / sigue viaje ─────────────
-function chipsLugares(campo, elegidos) {
-  const l = visibles(S.cat.lugares);
-  return ZONAS.map(z => {
-    const de = l.filter(x => (x.zona || 'otro') === z.id || (z.id === 'otro' && !ZONAS.some(q => q.id === x.zona)));
-    if (!de.length) return '';
-    return `<div class="zona"><small>${z.nombre}</small><div class="chips" data-campo="${campo}">` + de.map(x =>
-      `<button type="button" class="chip ${elegidos.includes(x.id) ? 'si' : ''}" data-id="${h(x.id)}" aria-pressed="${elegidos.includes(x.id)}">${h(x.nombre)}</button>`
-    ).join('') + '</div></div>';
+function opcionesLugares(elegido, sinFijo) {
+  const l = visibles(todosLugares()).filter(x => !(sinFijo && x.id === 'repartoada'));
+  return `<option value="">Elegir…</option>` + ZONAS.map(z => {
+    const de = l.filter(x => (x.zona || 'otro') === z.id);
+    return de.length ? `<optgroup label="${z.nombre}">${de.map(x => `<option value="${h(x.id)}" ${x.id === elegido ? 'selected' : ''}>${h(x.nombre)}</option>`).join('')}</optgroup>` : '';
   }).join('');
 }
 
-function htmlTramo(t, n, total) {
-  // Los tramos anteriores quedan plegados (se abren tocando el título); el último, abierto.
+// Lista de lugares (origen o destino) con su ＋ y "otro más".
+function campoLugares(campo, ids, fijo) {
+  if (fijo) return `<div class="fijo" data-campo="${campo}" data-fijo="${fijo}">📍 ${h(lugar(fijo).nombre)} <small>(fijo)</small></div>`;
+  const vals = ids.length ? ids : [''];
+  return `<div class="lugares" data-campo="${campo}">${vals.map((id, i) => `
+    <div class="conboton"><select>${opcionesLugares(id, campo === 'destinos' ? false : true)}</select>
+      <button type="button" class="boton mas-lugar" title="Agregar un lugar nuevo">＋</button>
+      ${i ? '<button type="button" class="boton quitar-lugar" title="Quitar">✕</button>' : ''}</div>`).join('')}
+    <button type="button" class="link otro-lugar">+ otro ${campo === 'origenes' ? 'lugar de carga' : 'destino'}</button></div>`;
+}
+
+function htmlTramo(t, n, total, tipo) {
   const resumen = `${fechaAr(t.fecha).slice(0, 5)} · ${lugares(t.origenes) || '¿origen?'} → ${lugares(t.destinos) || '¿destino?'}`;
+  const fijo = n === 0 && tipo === 'ada' ? 'repartoada' : '';
   return `<details class="tramo" data-tid="${h(t.id)}" ${n === total - 1 ? 'open' : ''}>
     <summary><b>Tramo ${n + 1}</b>${n ? ' · sigue viaje' : ''} <span class="res">${h(resumen)}</span></summary>
     ${total > 1 ? '<button type="button" class="link quitar">Quitar tramo</button>' : ''}
-    <label>Fecha de carga <input type="date" name="fecha" value="${h(t.fecha)}" max="${sumarDias(hoy(), 1)}" required></label>
-    <div class="grupo"><b>Origen</b> <small>(dónde carga; puedes marcar varios)</small>${chipsLugares('origenes', t.origenes || [])}</div>
-    <div class="grupo"><b>Destino</b> <small>(adónde va)</small>${chipsLugares('destinos', t.destinos || [])}</div>
-    <div class="fila2">
-      <label>N° de embarque / HM <small>(si lo tienes)</small><input name="embarque" value="${h(t.embarque || '')}" placeholder="ej. 5530"></label>
-      <label>Aclaración <input name="aclaracion" value="${h(t.aclaracion || '')}" placeholder="pallets, posiciones, compartido…"></label>
+    <div class="fila3">
+      <label>Fecha de carga <input type="date" name="fecha" value="${h(t.fecha)}" max="${sumarDias(hoy(), 1)}"></label>
+      <div class="campo"><span class="etq">Origen</span>${campoLugares('origenes', t.origenes || [], fijo)}</div>
+      <div class="campo"><span class="etq">Destino</span>${campoLugares('destinos', t.destinos || [])}</div>
     </div>
+    <details class="masdatos" ${t.embarque || t.aclaracion ? 'open' : ''}><summary>N° de embarque / HM y aclaración</summary>
+      <div class="fila2">
+        <label>N° de embarque / HM <small>(si lo tienes)</small><input name="embarque" value="${h(t.embarque || '')}" placeholder="ej. 5530"></label>
+        <label>Aclaración <input name="aclaracion" value="${h(t.aclaracion || '')}" placeholder="pallets, posiciones, compartido…"></label>
+      </div>
+    </details>
   </details>`;
 }
 
@@ -255,85 +356,110 @@ function pantallaViaje() {
   if ((q.get('id') || q.get('sigue')) && !base) { location.hash = 'inicio'; return; }
   const sigue = !!q.get('sigue');
   const v = base ? JSON.parse(JSON.stringify(base)) : { tipo: 'ada', fletero: '', chofer: '', tramos: [] };
+  const sugerido = prev => (prev?.destinos || []).filter(d => d !== 'adactes' && lugar(d)?.zona !== 'cli');
   if (!base) v.tramos.push({ id: nuevoId(), fecha: hoy(), origenes: ['repartoada'], destinos: [] });
-  if (sigue) {
-    const prev = v.tramos.at(-1);
-    const sigueDe = (prev?.destinos || []).filter(d => !['bsas', 'adactes'].includes(d));
-    v.tramos.push({ id: nuevoId(), fecha: hoy(), origenes: sigueDe, destinos: [] });
-  }
-  let tocado = !!base; // si no se tocó el primer tramo, cambiar el tipo cambia sus valores sugeridos
-  const fleteros = visibles(S.cat.fleteros);
-  if (v.fletero && !fleteros.some(f => f.id === v.fletero)) fleteros.push(S.cat.fleteros.find(f => f.id === v.fletero));
+  if (sigue) v.tramos.push({ id: nuevoId(), fecha: hoy(), origenes: sugerido(v.tramos.at(-1)), destinos: [] });
 
   $('#app').innerHTML = `
-  <form class="tarjeta" id="fViaje" autocomplete="off" novalidate>
-    <h2>${sigue ? '➕ Sigue viaje' : base ? 'Editar viaje' : 'Nuevo viaje'}</h2>
+  <form class="tarjeta formviaje" id="fViaje" autocomplete="off" novalidate>
+    <div class="titulo"><h2>${sigue ? '➕ Sigue viaje' : base ? '✏️ Editar viaje' : '🚚 Nuevo viaje'}</h2><a class="link" href="#inicio">Volver</a></div>
     <div class="segmento" role="radiogroup" aria-label="Tipo">
       ${Object.entries(TIPOS).map(([k, t]) => `<label><input type="radio" name="tipo" value="${k}" ${v.tipo === k ? 'checked' : ''}> ${t.nombre}</label>`).join('')}
     </div>
     <div class="fila2">
-      <label>Fletero <select name="fletero" required><option value="">Elegir…</option>
-        ${fleteros.map(f => `<option value="${h(f.id)}" ${v.fletero === f.id ? 'selected' : ''}>${h(f.nombre)}</option>`).join('')}</select></label>
-      <label>Chofer <div class="conboton"><select name="chofer"></select><button type="button" class="boton" id="nuevoChofer" title="Agregar chofer">＋</button></div></label>
+      <div class="campo"><span class="etq">Fletero</span><div class="conboton"><select name="fletero" aria-label="Fletero"></select><button type="button" class="boton" id="nuevoFletero" title="Agregar fletero">＋</button></div></div>
+      <div class="campo"><span class="etq">Chofer</span><div class="conboton"><select name="chofer" aria-label="Chofer"></select><button type="button" class="boton" id="nuevoChofer" title="Agregar chofer">＋</button></div></div>
     </div>
     <div id="tramos"></div>
     <button type="button" class="boton ancho" id="masTramo">➕ Sigue viaje (agregar tramo)</button>
     <div class="botones">
-      <button class="primario">Guardar viaje</button>
+      <button class="primario">💾 Guardar viaje</button>
       <a class="boton" href="#inicio">Cancelar</a>
       ${base && (esAdmin() || base.usuario?.uid === S.yo.uid) ? '<button type="button" class="boton peligro" id="borrar">Borrar viaje</button>' : ''}
     </div>
   </form>`;
 
   const f = $('#fViaje');
-  const elegidos = (box, campo) => [...box.querySelectorAll(`[data-campo=${campo}] .chip.si`)].map(b => b.dataset.id);
+  const tipo = () => f.tipo.value;
+  const leerCampo = (box, campo) => {
+    const c = box.querySelector(`[data-campo=${campo}]`);
+    if (c.dataset.fijo) return [c.dataset.fijo];
+    return [...new Set([...c.querySelectorAll('select')].map(s => s.value).filter(Boolean))];
+  };
   const leerTramos = () => [...f.querySelectorAll('.tramo')].map(box => ({
     id: box.dataset.tid, fecha: box.querySelector('[name=fecha]').value,
-    origenes: elegidos(box, 'origenes'), destinos: elegidos(box, 'destinos'),
+    origenes: leerCampo(box, 'origenes'), destinos: leerCampo(box, 'destinos'),
     embarque: box.querySelector('[name=embarque]').value.trim(), aclaracion: box.querySelector('[name=aclaracion]').value.trim(),
   }));
   const dibujarTramos = l => {
-    $('#tramos').innerHTML = l.map((t, n) => htmlTramo(t, n, l.length)).join('');
-    if (sigue || l.length > 1) [...f.querySelectorAll('.tramo')].at(-1)?.scrollIntoView({ block: 'start' });
+    $('#tramos').innerHTML = l.map((t, n) => htmlTramo(t, n, l.length, tipo())).join('');
+    if (l.length > 1) [...f.querySelectorAll('.tramo')].at(-1)?.scrollIntoView({ block: 'start' });
   };
-  const dibujarChoferes = (elegido) => {
+  const dibujarFleteros = elegido => {
+    const l = visibles(S.fleteros);
+    if (elegido && !l.some(x => x.id === elegido) && S.fleteros.find(x => x.id === elegido)) l.push(S.fleteros.find(x => x.id === elegido));
+    f.fletero.innerHTML = `<option value="">${l.length ? 'Elegir…' : 'Todavía no hay: agrega con ＋'}</option>` +
+      l.map(x => `<option value="${h(x.id)}" ${x.id === elegido ? 'selected' : ''}>${h(x.nombre)}</option>`).join('');
+  };
+  const dibujarChoferes = elegido => {
     const l = visibles(S.choferes.filter(c => c.fletero === f.fletero.value));
     f.chofer.innerHTML = `<option value="">${f.fletero.value ? (l.length ? 'Elegir…' : 'Sin choferes: agrega con ＋') : 'Primero el fletero'}</option>` +
       l.map(c => `<option value="${h(c.id)}" ${c.id === elegido ? 'selected' : ''}>${h(c.nombre)}</option>`).join('');
   };
   dibujarTramos(v.tramos);
+  dibujarFleteros(v.fletero);
   dibujarChoferes(v.chofer);
 
   f.fletero.onchange = () => dibujarChoferes('');
+  $('#nuevoFletero').onclick = async () => {
+    const i = await agregarRecurso('fleteros');
+    if (i) { dibujarFleteros(i); dibujarChoferes(''); }
+  };
   $('#nuevoChofer').onclick = async () => {
     if (!f.fletero.value) return aviso('Elige primero el fletero.', true);
-    const nombre = (prompt(`Nombre y apellido del chofer de ${fletero(f.fletero.value)}:`) || '').trim().toUpperCase();
-    if (!nombre) return;
-    try {
-      const i = await Datos.guardarChofer({ fletero: f.fletero.value, nombre });
-      S.choferes = [...S.choferes.filter(c => c.id !== i), { id: i, fletero: f.fletero.value, nombre }];
-      dibujarChoferes(i); aviso('Chofer agregado.');
-    } catch (er) { aviso('No se pudo agregar: ' + er.message, true); }
+    const i = await agregarRecurso('choferes', { fletero: f.fletero.value });
+    if (i) dibujarChoferes(i);
   };
-  f.addEventListener('click', e => {
-    const b = e.target.closest('.chip');
-    if (b) { b.classList.toggle('si'); b.setAttribute('aria-pressed', b.classList.contains('si')); tocado = true; return; }
-    if (e.target.closest('.quitar')) {
+  f.addEventListener('click', async e => {
+    const t = e.target;
+    if (t.closest('.quitar')) {
       if (!confirm('¿Quitar este tramo?')) return;
-      e.target.closest('.tramo').remove();
-      dibujarTramos(leerTramos());
+      t.closest('.tramo').remove(); dibujarTramos(leerTramos()); return;
+    }
+    if (t.closest('.otro-lugar')) {
+      const box = t.closest('[data-campo]');
+      t.insertAdjacentHTML('beforebegin', `<div class="conboton"><select>${opcionesLugares('', box.dataset.campo === 'origenes')}</select>
+        <button type="button" class="boton mas-lugar" title="Agregar un lugar nuevo">＋</button>
+        <button type="button" class="boton quitar-lugar" title="Quitar">✕</button></div>`);
+      return;
+    }
+    if (t.closest('.quitar-lugar')) { t.closest('.conboton').remove(); return; }
+    if (t.closest('.mas-lugar')) {
+      const sel = t.closest('.conboton').querySelector('select');
+      const campo = t.closest('[data-campo]').dataset.campo;
+      const i = await agregarRecurso('lugares', { zona: campo === 'destinos' ? 'cli' : 'bsas' });
+      if (!i) return;
+      // refresca todas las listas de lugares conservando lo elegido
+      f.querySelectorAll('[data-campo] select').forEach(s => {
+        const val = s === sel ? i : s.value;
+        s.innerHTML = opcionesLugares(val, s.closest('[data-campo]').dataset.campo === 'origenes');
+      });
     }
   });
   f.querySelectorAll('[name=tipo]').forEach(r => (r.onchange = () => {
-    if (tocado) return;
     const l = leerTramos();
-    if (r.value === 'tercero') { l[0].origenes = []; l[0].destinos = ['adactes']; }
-    else { l[0].origenes = ['repartoada']; l[0].destinos = []; }
+    if (r.value === 'tercero') {
+      l[0].origenes = l[0].origenes.filter(x => x !== 'repartoada');
+      if (!l[0].destinos.length) l[0].destinos = ['adactes'];
+    } else {
+      l[0].origenes = ['repartoada'];
+      if (l.length === 1 && l[0].destinos.join() === 'adactes') l[0].destinos = [];
+    }
     dibujarTramos(l);
   }));
   $('#masTramo').onclick = () => {
-    const l = leerTramos(), prev = l.at(-1);
-    l.push({ id: nuevoId(), fecha: hoy(), origenes: (prev?.destinos || []).filter(d => !['bsas', 'adactes'].includes(d)), destinos: [] });
+    const l = leerTramos();
+    l.push({ id: nuevoId(), fecha: hoy(), origenes: sugerido(l.at(-1)), destinos: [] });
     dibujarTramos(l);
   };
   const borrar = $('#borrar');
@@ -345,12 +471,12 @@ function pantallaViaje() {
 
   f.onsubmit = async e => {
     e.preventDefault();
-    if (!f.fletero.value) return aviso('Elige el fletero.', true);
+    if (!f.fletero.value) return aviso('Elige el fletero (o agrégalo con ＋).', true);
     const tramos = leerTramos();
     const mal = tramos.findIndex(t => !t.origenes.length || !t.destinos.length || !t.fecha);
     if (mal >= 0) { f.querySelectorAll('.tramo')[mal].open = true; return aviso(`Tramo ${mal + 1}: falta la fecha, el origen o el destino.`, true); }
     const viaje = {
-      tipo: f.tipo.value, fletero: f.fletero.value, chofer: f.chofer.value, tramos,
+      tipo: tipo(), fletero: f.fletero.value, chofer: f.chofer.value, tramos,
       ultima: tramos.reduce((m, t) => (t.fecha > m ? t.fecha : m), ''),
       cerrado: sigue ? false : (base?.cerrado ?? false),
     };
@@ -358,6 +484,8 @@ function pantallaViaje() {
     const btn = f.querySelector('.primario'); btn.disabled = true;
     try {
       await Datos.guardarViaje(viaje, S.yo);
+      // al volver al inicio, mostrar la pestaña donde quedó el viaje
+      S.pestaña = tramos.at(-1).destinos.some(d => lugar(d)?.cruza) ? 'faltan' : 'ruta';
       aviso('Viaje guardado ✔');
       location.hash = 'inicio';
     } catch (er) { aviso('No se pudo guardar: ' + er.message, true); btn.disabled = false; }
@@ -402,7 +530,7 @@ function pantallaViajes() {
       <label>Hasta <input type="date" name="hasta" value="${h(F.hasta)}"></label>
       <label>Tipo <select name="tipo"><option value="">Todos</option>${Object.entries(TIPOS).map(([k, t]) => `<option value="${k}" ${F.tipo === k ? 'selected' : ''}>${t.nombre}</option>`).join('')}</select></label>
       <label>Fletero <select name="fletero"><option value="">Todos</option>
-        ${visibles(S.cat.fleteros).map(f => `<option value="${h(f.id)}" ${F.fletero === f.id ? 'selected' : ''}>${h(f.nombre)}</option>`).join('')}</select></label>
+        ${visibles(S.fleteros).map(f => `<option value="${h(f.id)}" ${F.fletero === f.id ? 'selected' : ''}>${h(f.nombre)}</option>`).join('')}</select></label>
       <label>Buscar <input type="search" name="texto" value="${h(F.texto)}" placeholder="embarque, chofer, lugar…"></label>
     </form>
     <div class="estados">
@@ -483,13 +611,12 @@ function pantallaHR() {
     <label class="soltar" id="soltar"><input type="file" accept=".xlsx,.xls" id="archHR" hidden>📥 Elegir o soltar el Excel</label>
     <p class="info">${S.cruce.hasta ? `Recepciones cargadas: <b>${S.recs.length}</b>, la última del <b>${fechaAr(S.cruce.hasta)}</b>.` : 'Todavía no hay recepciones cargadas.'}</p>
   </section>
-  <section class="tarjeta">
-    <h2>⚠️ HR recibidas sin viaje registrado (${sob.length})</h2>
+  <details class="tarjeta" ${sob.length ? 'open' : ''}><summary><h2>⚠️ HR recibidas sin viaje registrado (${sob.length})</h2></summary>
     <p class="info">Llegaron a ADA pero nadie las registró (o se registraron con otro fletero o fecha).
       Las anteriores al primer viaje cargado en la app también aparecen acá.</p>
     ${sob.length ? tablaRecs(sob) : '<p class="vacio">Ninguna. Todo lo recibido tiene su viaje. 👍</p>'}
-  </section>
-  <section class="tarjeta"><h3>Últimas recepciones</h3>${ultimas.length ? tablaRecs(ultimas) : '<p class="vacio">—</p>'}</section>`;
+  </details>
+  <details class="tarjeta"><summary><h2>Últimas recepciones</h2></summary>${ultimas.length ? tablaRecs(ultimas) : '<p class="vacio">—</p>'}</details>`;
   const subir = async archivo => {
     try {
       const wb = await leerExcel(archivo);
@@ -545,38 +672,39 @@ function pantallaResumen() {
 }
 
 // ───────────── catálogos y usuarios ─────────────
+// Cada fila se guarda sola al cambiarla.
 function pantallaCatalogos() {
-  const cat = JSON.parse(JSON.stringify(S.cat));
-  const fil = (k, x, i) => {
-    if (k === 'fleteros') return `<tr data-i="${i}"><td><input data-c="nombre" value="${h(x.nombre)}"></td>
-      <td><input data-c="alias" value="${h((x.alias || []).join(', '))}"></td>
-      <td class="centro"><input type="checkbox" data-c="oculto" ${x.oculto ? 'checked' : ''}></td></tr>`;
-    return `<tr data-i="${i}"><td><input data-c="nombre" value="${h(x.nombre)}"></td>
-      <td><select data-c="zona">${ZONAS.map(z => `<option value="${z.id}" ${x.zona === z.id ? 'selected' : ''}>${z.nombre}</option>`).join('')}</select></td>
-      <td class="centro"><input type="checkbox" data-c="cruza" ${x.cruza !== false ? 'checked' : ''}></td>
-      <td class="centro"><input type="checkbox" data-c="oculto" ${x.oculto ? 'checked' : ''}></td></tr>`;
-  };
-  const enc = {
-    fleteros: '<th>Nombre</th><th>Otros nombres (como aparece en la planilla de HR), separados por coma</th><th>Oculto</th>',
-    lugares: '<th>Nombre</th><th>Zona</th><th title="Un tramo que va a este lugar se busca en la planilla de HR">Se visa con HR</th><th>Oculto</th>',
-  };
-  const bloque = (k, titulo, abierto) => `
-    <details class="tarjeta" ${abierto ? 'open' : ''}><summary><h2>${titulo} (${cat[k].filter(x => !x.oculto).length})</h2></summary>
-    <div class="tabla"><table class="editable" data-k="${k}"><thead><tr>${enc[k]}</tr></thead><tbody>${cat[k].map((x, i) => fil(k, x, i)).join('')}</tbody></table></div>
-    <button class="boton agregar" data-k="${k}">+ Agregar</button></details>`;
-  const chs = [...S.choferes].sort((a, b) => fletero(a.fletero).localeCompare(fletero(b.fletero)) || a.nombre.localeCompare(b.nombre));
+  const usos = {};
+  S.viajes.forEach(v => {
+    usos[v.fletero] = (usos[v.fletero] || 0) + 1; if (v.chofer) usos[v.chofer] = (usos[v.chofer] || 0) + 1;
+    v.tramos.forEach(t => [...t.origenes, ...t.destinos].forEach(i => (usos[i] = (usos[i] || 0) + 1)));
+  });
+  const n = l => l.filter(x => !x.oculto).length;
+  const ocultoTd = x => `<td class="centro"><input type="checkbox" data-c="oculto" ${x.oculto ? 'checked' : ''}></td>`;
+  const uso = x => `<td class="num"><small>${usos[x.id] || ''}</small></td>`;
+  const fl = [...S.fleteros].sort(porNombre), lu = [...S.lugaresCol].sort((a, b) => (a.zona || '').localeCompare(b.zona || '') || porNombre(a, b));
+  const ch = [...S.choferes].sort((a, b) => fletero(a.fletero).localeCompare(fletero(b.fletero)) || porNombre(a, b));
   $('#app').innerHTML = `
-  <div class="titulo"><h1>Catálogos</h1><button class="primario" id="guardarCat">Guardar fleteros y lugares</button></div>
-  <p class="info">Para sacar algo de las listas márcalo como <b>oculto</b> (no se borra porque lo usan viajes viejos).</p>
-  ${bloque('fleteros', '🚚 Fleteros', true)}
-  ${bloque('lugares', '📍 Lugares (orígenes y destinos)')}
-  <details class="tarjeta"><summary><h2>🧑‍✈️ Choferes (${chs.filter(c => !c.oculto).length})</h2></summary>
-    <p class="info">Los encargados también pueden agregar choferes desde el viaje (botón ＋). Los cambios se guardan solos.</p>
-    <div class="tabla"><table class="editable"><thead><tr><th>Fletero</th><th>Nombre y apellido</th><th>Oculto</th></tr></thead><tbody>
-      ${chs.map(c => `<tr data-ch="${h(c.id)}"><td>${h(fletero(c.fletero))}</td><td><input data-cc="nombre" value="${h(c.nombre)}"></td>
-        <td class="centro"><input type="checkbox" data-cc="oculto" ${c.oculto ? 'checked' : ''}></td></tr>`).join('')}
+  <div class="titulo"><h1>Catálogos</h1></div>
+  <p class="info">Los cambios se guardan solos. Para sacar algo de las listas márcalo como <b>oculto</b>
+    (no se borra porque lo pueden usar viajes viejos). "Usos" = en cuántos viajes aparece.</p>
+  <details class="tarjeta" open><summary><h2>🚚 Fleteros (${n(fl)})</h2></summary>
+    <div class="tabla"><table class="editable" data-col="fleteros"><thead><tr><th>Nombre</th><th>Otros nombres (como aparece en la planilla de HR), separados por coma</th><th>Usos</th><th>Oculto</th></tr></thead><tbody>
+    ${fl.map(x => `<tr data-id="${h(x.id)}"><td><input data-c="nombre" value="${h(x.nombre)}"></td><td><input data-c="alias" value="${h((x.alias || []).join(', '))}"></td>${uso(x)}${ocultoTd(x)}</tr>`).join('') || '<tr><td colspan="4" class="vacio">Vacío. Se agregan desde el viaje o con el botón.</td></tr>'}
+    </tbody></table></div><button class="boton agregar" data-col="fleteros">+ Agregar fletero</button></details>
+  <details class="tarjeta"><summary><h2>📍 Lugares (${n(lu)} + 2 fijos)</h2></summary>
+    <p class="info">Fijos: <b>REPARTO ADA</b> (origen de los viajes de ADA) y <b>ADA CTES</b>.</p>
+    <div class="tabla"><table class="editable" data-col="lugares"><thead><tr><th>Nombre</th><th>Zona</th><th title="Un tramo que va a este lugar se busca en la planilla de HR">Se visa con HR</th><th>Usos</th><th>Oculto</th></tr></thead><tbody>
+    ${lu.map(x => `<tr data-id="${h(x.id)}"><td><input data-c="nombre" value="${h(x.nombre)}"></td>
+      <td><select data-c="zona">${ZONAS.filter(z => z.id !== 'ada').map(z => `<option value="${z.id}" ${x.zona === z.id ? 'selected' : ''}>${z.nombre}</option>`).join('')}</select></td>
+      <td class="centro"><input type="checkbox" data-c="cruza" ${x.cruza ? 'checked' : ''}></td>${uso(x)}${ocultoTd(x)}</tr>`).join('') || '<tr><td colspan="5" class="vacio">Vacío.</td></tr>'}
+    </tbody></table></div><button class="boton agregar" data-col="lugares">+ Agregar lugar</button></details>
+  <details class="tarjeta"><summary><h2>🧑‍✈️ Choferes (${n(ch)})</h2></summary>
+    <p class="info">Los choferes se agregan desde el viaje (＋ al lado del chofer), porque van con su fletero.</p>
+    <div class="tabla"><table class="editable" data-col="choferes"><thead><tr><th>Fletero</th><th>Nombre y apellido</th><th>Usos</th><th>Oculto</th></tr></thead><tbody>
+    ${ch.map(x => `<tr data-id="${h(x.id)}"><td>${h(fletero(x.fletero))}</td><td><input data-c="nombre" value="${h(x.nombre)}"></td>${uso(x)}${ocultoTd(x)}</tr>`).join('') || '<tr><td colspan="4" class="vacio">Vacío.</td></tr>'}
     </tbody></table></div></details>
-  <section class="tarjeta"><h2>👤 Usuarios</h2>
+  <details class="tarjeta"><summary><h2>👤 Usuarios</h2></summary>
     <div id="usuarios"></div>
     <form id="fUsuario" class="filtros">
       <label>Nombre <input name="nombre" required placeholder="ej. Juan Pérez"></label>
@@ -585,41 +713,22 @@ function pantallaCatalogos() {
       <label>Rol <select name="rol"><option value="encargado">Encargado</option><option value="admin">Administrador</option></select></label>
       <button class="primario">Crear usuario</button>
     </form>
-  </section>`;
+  </details>`;
   usuariosLista();
 
-  const leer = () => {
-    document.querySelectorAll('table.editable[data-k]').forEach(t => {
-      const k = t.dataset.k;
-      t.querySelectorAll('tbody tr').forEach(tr => {
-        const x = cat[k][+tr.dataset.i];
-        tr.querySelectorAll('[data-c]').forEach(inp => {
-          const c = inp.dataset.c;
-          if (inp.type === 'checkbox') x[c] = inp.checked;
-          else if (c === 'alias') x[c] = inp.value.split(',').map(s => s.trim().toUpperCase()).filter(Boolean);
-          else if (c === 'zona') x[c] = inp.value;
-          else x[c] = inp.value.trim().toUpperCase();
-        });
-      });
-    });
-    cat.fleteros = cat.fleteros.filter(x => x.nombre); cat.lugares = cat.lugares.filter(x => x.nombre);
-  };
-  document.querySelectorAll('.agregar').forEach(b => (b.onclick = () => {
-    leer();
-    const k = b.dataset.k;
-    cat[k].push(k === 'fleteros' ? { id: nuevoId(), nombre: '', alias: [] } : { id: nuevoId(), nombre: '', zona: 'bsas', cruza: false });
-    const tb = document.querySelector(`table[data-k=${k}] tbody`);
-    tb.insertAdjacentHTML('beforeend', fil(k, cat[k].at(-1), cat[k].length - 1));
-    tb.lastElementChild.querySelector('input').focus();
+  document.querySelectorAll('table.editable [data-c]').forEach(inp => (inp.onchange = async () => {
+    const col = inp.closest('table').dataset.col, tr = inp.closest('tr');
+    const c = inp.dataset.c;
+    const val = inp.type === 'checkbox' ? inp.checked
+      : c === 'alias' ? inp.value.split(',').map(s => s.trim().toUpperCase()).filter(Boolean)
+      : c === 'zona' ? inp.value : inp.value.trim().toUpperCase();
+    if (c === 'nombre' && !val) return aviso('El nombre no puede quedar vacío.', true);
+    const viejo = (col === 'lugares' ? S.lugaresCol : S[col]).find(x => x.id === tr.dataset.id);
+    try { await Datos.guardar(col, { ...viejo, [c]: val }); aviso('Guardado ✔'); } catch (e) { aviso('No se pudo guardar: ' + e.message, true); }
   }));
-  $('#guardarCat').onclick = async () => {
-    leer();
-    try { await Datos.guardarCatalogos(cat); aviso('Catálogos guardados ✔'); } catch (e) { aviso('No se pudo guardar: ' + e.message, true); }
-  };
-  document.querySelectorAll('[data-ch] [data-cc]').forEach(inp => (inp.onchange = async () => {
-    const tr = inp.closest('tr'), c = S.choferes.find(x => x.id === tr.dataset.ch);
-    const cambio = { ...c, nombre: tr.querySelector('[data-cc=nombre]').value.trim().toUpperCase(), oculto: tr.querySelector('[data-cc=oculto]').checked };
-    try { await Datos.guardarChofer(cambio); aviso('Chofer guardado.'); } catch (e) { aviso('No se pudo guardar: ' + e.message, true); }
+  document.querySelectorAll('.agregar').forEach(b => (b.onclick = async () => {
+    const i = await agregarRecurso(b.dataset.col);
+    if (i) pantallaCatalogos();
   }));
   $('#fUsuario').onsubmit = async e => {
     e.preventDefault();

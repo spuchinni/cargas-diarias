@@ -9,13 +9,16 @@ Publicada en https://spuchinni.github.io/cargas-diarias/ (GitHub Pages) con Fire
 ## Cómo funciona
 - **Entrada**: usuario y contraseña (los encargados tienen un usuario corto, ej. `juan`; en Firebase
   queda como `juan@gestion-cargas.ada`). La sesión se cierra al cerrar la ventana.
-- **Inicio**: viajes que faltan llegar a ADA, viajes en ruta (sin carga de vuelta todavía) y
-  movimientos de ayer. Botón **➕ Nuevo viaje**; menú ☰ con el resto.
+- **Inicio**: contadores (Faltan llegar · En ruta · Ayer · Llegaron en 7 días) que funcionan como
+  pestañas, y tarjetas de viaje que se abren al pasar el puntero (en el celular, tocándolas).
+  Botón **➕ Nuevo viaje**; menú ☰ con el resto.
 - **Viaje** = tipo (ADA reparto / Tercero) + fletero + chofer + uno o más **tramos**
   (fecha, orígenes, destinos, N° de embarque/HM, aclaración). **➕ Sigue viaje** agrega el
   tramo siguiente (ej. REPARTO ADA → LAS MARÍAS → BUENOS AIRES → CEPAS + POMPEYA → ADA CTES).
   Un viaje se termina solo cuando su último tramo se visa, o a mano con "Terminar viaje".
-- **Choferes**: por fletero; los encargados los agregan desde el viaje (＋).
+- **Recursos**: fleteros, lugares y choferes arrancan vacíos. Se agregan desde el viaje con ＋
+  (aviso de "recurso nuevo" y de nombres parecidos) o desde ⚙️ Catálogos. Fijos: REPARTO ADA
+  (origen de los viajes de ADA) y ADA CTES (destino que se visa). Los choferes van por fletero.
 - **Administrador**: 📥 HR recibidas (subir el Excel, ver HR sin viaje), 📊 Resumen,
   ⚙️ Catálogos (fleteros con sus otros nombres de la planilla de HR, lugares con zona y si se
   visan, choferes, usuarios).

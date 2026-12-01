@@ -1,4 +1,5 @@
 // Prueba la app en modo demostración con Playwright (sirve los archivos locales sin servidor).
+// Arranca vacía y carga fleteros, choferes y lugares con los ＋ (con la advertencia), como en el uso real.
 // Uso: node herramientas/probar-pantallas.cjs Planilla_HR.xlsx carpetaCapturas
 const { chromium } = require('playwright');
 const fs = require('fs'), path = require('path');
@@ -14,7 +15,7 @@ const BASE = 'http://app.local/?demo';
   const p = await ctx.newPage();
   p.on('pageerror', e => errores.push(e.message));
   p.on('console', m => m.type() === 'error' && errores.push('consola: ' + m.text()));
-  p.on('dialog', d => d.type() === 'prompt' ? d.accept('PEREZ CARLOS') : d.accept());
+  p.on('dialog', d => d.accept());
   await ctx.route('**/*', r => {
     const u = new URL(r.request().url());
     if (u.hostname === 'cdn.jsdelivr.net') return r.fulfill({ path: path.join(raiz, 'node_modules/xlsx/dist/xlsx.full.min.js'), contentType: 'text/javascript' });
@@ -22,64 +23,87 @@ const BASE = 'http://app.local/?demo';
     const f = path.join(raiz, u.pathname === '/' ? 'index.html' : u.pathname);
     return fs.existsSync(f) ? r.fulfill({ path: f, contentType: tipos[path.extname(f)] || 'application/octet-stream' }) : r.fulfill({ status: 404 });
   });
-  const foto = n => p.screenshot({ path: `${out}/${n}.png`, fullPage: true });
-  const chip = (n, campo, id) => p.click(`.tramo >> nth=${n} >> [data-campo=${campo}] [data-id=${id}]`);
-  const fecha = (n, f) => p.fill(`.tramo >> nth=${n} >> [name=fecha]`, f);
+  const foto = (n, full = true) => p.screenshot({ path: `${out}/${n}.png`, fullPage: full });
+  const T = '.tramo[open]';
+  const recurso = async (boton, nombre, zona, cruza) => {
+    await p.click(boton); await p.waitForSelector('#dlg[open]');
+    await p.fill('#fRec [name=nombre]', nombre);
+    if (zona) await p.selectOption('#fRec [name=zona]', zona);
+    if (cruza != null) await p.setChecked('#fRec [name=cruza]', cruza);
+    await p.click('#fRec .primario'); await p.waitForSelector('#dlg:not([open])', { state: 'attached' });
+  };
+  const nuevo = async () => { await p.click('.nuevo'); await p.waitForSelector('#fViaje'); };
+  const guardar = async () => { await p.click('#fViaje .primario'); await p.waitForSelector('.kpis'); };
+  const fecha = f => p.fill(`${T} [name=fecha]`, f);
 
-  await p.goto(BASE); await p.waitForSelector('#fEntrar'); await foto('1-entrar');
+  await p.goto(BASE); await p.waitForSelector('#fEntrar');
   await p.fill('[name=usuario]', 'demo'); await p.fill('[name=clave]', 'x'); await p.click('#fEntrar button');
-  await p.waitForSelector('text=Faltan llegar');
+  await p.waitForSelector('.kpis'); await foto('1-inicio-vacio');
 
-  // Viaje ADA: reparto → Las Marías, con chofer nuevo
-  await p.click('text=Nuevo viaje'); await p.waitForSelector('#fViaje');
-  await p.selectOption('[name=fletero]', 'zacarias'); await p.click('#nuevoChofer');
-  await fecha(0, '2026-10-28'); await chip(0, 'destinos', 'lasmarias');
-  await p.click('#fViaje .primario'); await p.waitForSelector('text=En ruta');
-  // Sigue viaje: Las Marías → Buenos Aires
-  await p.click('text=Sigue viaje >> nth=0'); await p.waitForSelector('#fViaje');
-  await fecha(1, '2026-10-29'); await chip(1, 'destinos', 'bsas');
-  await p.click('#fViaje .primario'); await p.waitForSelector('text=Faltan llegar');
-  // Sigue viaje: CEPAS + POMPEYA → ADA CTES con embarque
-  await p.click('text=Sigue viaje >> nth=0'); await p.waitForSelector('#fViaje');
-  await fecha(2, '2026-11-01'); await chip(2, 'origenes', 'cepas'); await chip(2, 'origenes', 'pompeya'); await chip(2, 'destinos', 'adactes');
-  await p.fill('.tramo >> nth=2 >> [name=embarque]', '6100005530');
-  await foto('2-sigue-viaje');
-  await p.click('#fViaje .primario'); await p.waitForSelector('text=Faltan llegar');
+  // Viaje ADA: reparto → Las Marías (todo nuevo, con advertencia)
+  await nuevo();
+  await p.click('#nuevoFletero'); await p.waitForSelector('#dlg[open]'); await p.fill('#fRec [name=nombre]', 'Zacarias Marcelo');
+  await foto('2-advertencia', false);
+  await p.click('#fRec .primario'); await p.waitForSelector('#dlg:not([open])', { state: 'attached' });
+  await recurso('#nuevoChofer', 'Perez Carlos');
+  await fecha('2026-10-28');
+  await recurso(`${T} [data-campo=destinos] .mas-lugar`, 'Las Marías', 'mis', false);
+  await foto('3-nuevo-ada', false);
+  await guardar();
+  // Sigue: Las Marías → Buenos Aires
+  await p.hover('.vcard'); await p.click('.vcard >> text=Sigue viaje'); await p.waitForSelector('#fViaje');
+  await fecha('2026-10-29');
+  await recurso(`${T} [data-campo=destinos] .mas-lugar`, 'Buenos Aires', 'bsas', false);
+  await guardar();
+  // Sigue: CEPAS + POMPEYA → ADA CTES con embarque
+  await p.hover('.vcard'); await p.click('.vcard >> text=Sigue viaje'); await p.waitForSelector('#fViaje');
+  await fecha('2026-11-01');
+  await recurso(`${T} [data-campo=origenes] .mas-lugar`, 'Cepas', 'bsas', false);
+  await p.click(`${T} [data-campo=origenes] .otro-lugar`);
+  await recurso(`${T} [data-campo=origenes] .conboton >> nth=1 >> .mas-lugar`, 'Pompeya', 'bsas', false);
+  await p.selectOption(`${T} [data-campo=destinos] select`, 'adactes');
+  await p.click(`${T} .masdatos summary`); await p.fill(`${T} [name=embarque]`, '6100005530');
+  await foto('4-sigue-viaje');
+  await guardar();
 
-  // Tercero: Branca → ADA CTES (sin embarque, cruza por fletero + fecha)
-  await p.click('text=Nuevo viaje'); await p.waitForSelector('#fViaje');
-  await p.click('label:has([value=tercero])');
-  await p.selectOption('[name=fletero]', 'vallejos');
-  await fecha(0, '2026-11-04'); await chip(0, 'origenes', 'branca');
-  await p.click('#fViaje .primario'); await p.waitForSelector('text=Faltan llegar');
-  // Tercero de hoy, recién cargado
-  await p.click('text=Nuevo viaje'); await p.waitForSelector('#fViaje');
-  await p.click('label:has([value=tercero])');
-  await p.selectOption('[name=fletero]', 'dacos'); await chip(0, 'origenes', 'loginter');
-  await p.click('#fViaje .primario'); await p.waitForSelector('text=Faltan llegar');
-  // Viaje ADA en ruta
-  await p.click('text=Nuevo viaje'); await p.waitForSelector('#fViaje');
-  await p.selectOption('[name=fletero]', 'yaya'); await fecha(0, '2026-11-30'); await chip(0, 'destinos', 'chodorge');
-  await p.click('#fViaje .primario'); await p.waitForSelector('text=Faltan llegar');
-  await foto('3-inicio-antes-HR');
+  // Tercero: Branca → ADA CTES (sin embarque: cruza por fletero + fecha)
+  await nuevo(); await p.click('label:has([value=tercero])');
+  await recurso('#nuevoFletero', 'Vallejos Jorge');
+  await p.click('#fViaje .primario'); // sin origen: tiene que avisar
+  console.log('Validación:', await p.textContent('#aviso'));
+  await fecha('2026-11-04');
+  await recurso(`${T} [data-campo=origenes] .mas-lugar`, 'Branca', 'bsas', false);
+  await guardar();
+  // Tercero de hoy y un ADA en ruta
+  await nuevo(); await p.click('label:has([value=tercero])');
+  await recurso('#nuevoFletero', 'dacos');
+  await p.selectOption(`${T} [data-campo=origenes] select`, { label: 'BRANCA' });
+  await guardar();
+  await nuevo(); await recurso('#nuevoFletero', 'Yaya'); await fecha('2026-11-30');
+  await recurso(`${T} [data-campo=destinos] .mas-lugar`, 'Chodorge', 'mis', false);
+  await guardar();
+  // Repetido: avisa que ya existe
+  await nuevo(); await recurso('#nuevoFletero', 'YAYA');
+  console.log('Repetido:', await p.textContent('#aviso'));
+  await p.goto(BASE + '#inicio'); await p.waitForSelector('.kpis');
 
   // HR
-  await p.click('#menuBtn'); await foto('4-menu'); await p.click('#menuLista >> text=HR recibidas');
+  await p.click('#menuBtn'); await p.click('#menuLista >> text=HR recibidas');
   await p.setInputFiles('#archHR', fHR); await p.waitForTimeout(500);
   console.log('Aviso HR:', await p.textContent('#aviso'));
-  await p.goto(BASE + '#inicio'); await p.waitForSelector('text=Faltan llegar'); await p.waitForTimeout(300);
-  await foto('5-inicio');
-  console.log('Inicio:', (await p.$$eval('.bloque h2', l => l.map(x => x.textContent.trim()))).join(' | '));
+  await p.goto(BASE + '#inicio'); await p.waitForSelector('.kpis'); await p.waitForTimeout(300);
+  console.log('KPIs:', (await p.$$eval('.kpi', l => l.map(x => x.innerText.replace(/\s+/g, ' ')))).join(' | '));
+  await foto('5-inicio', false);
+  await p.hover('.vcard >> nth=0'); await p.waitForTimeout(400); await foto('6-inicio-hover', false);
+  await p.click('.kpi.k-visados'); await p.waitForTimeout(200); await foto('7-visados', false);
   await p.goto(BASE + '#viajes'); await p.fill('[name=desde]', '2026-10-01'); await p.waitForTimeout(300);
   console.log('Estados:', (await p.textContent('.estados')).replace(/\s+/g, ' '));
-  await foto('6-viajes');
-  for (const r of ['resumen', 'catalogos']) { await p.goto(BASE + '#' + r); await p.waitForTimeout(300); await foto('7-' + r); }
+  await p.goto(BASE + '#catalogos'); await p.waitForTimeout(300); await foto('8-catalogos');
 
-  // Celular
   await p.setViewportSize({ width: 390, height: 844 });
-  await p.goto(BASE + '#inicio'); await p.waitForSelector('text=Faltan llegar'); await foto('8-cel-inicio');
-  await p.click('text=Nuevo viaje'); await p.waitForSelector('#fViaje'); await foto('9-cel-nuevo');
-  await p.click('#menuBtn'); await p.click('#salir'); await p.waitForSelector('#fEntrar'); await foto('10-cel-entrar');
+  await p.goto(BASE + '#inicio'); await p.waitForSelector('.kpis'); await p.click('.kpi.k-ruta');
+  await p.click('.vcard >> nth=0'); await p.waitForTimeout(400); await foto('9-cel-inicio');
+  await nuevo(); await foto('10-cel-nuevo');
 
   console.log('Errores:', errores.length ? errores : 'ninguno');
   await b.close();

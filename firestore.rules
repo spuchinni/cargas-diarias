@@ -13,16 +13,16 @@ service cloud.firestore {
       allow write: if admin();
     }
 
-    // Catálogos (fleteros y lugares): los leen todos; los cambia el administrador.
+    // Recursos (fleteros, lugares, choferes): cualquier habilitado los agrega desde el viaje
+    // y los corrige; borrar, solo el administrador.
+    function recurso() { return request.resource.data.nombre is string && request.resource.data.nombre.size() > 0; }
+    match /fleteros/{id} { allow read: if habilitado(); allow create, update: if habilitado() && recurso(); allow delete: if admin(); }
+    match /lugares/{id}  { allow read: if habilitado(); allow create, update: if habilitado() && recurso(); allow delete: if admin(); }
+    match /choferes/{id} { allow read: if habilitado(); allow create, update: if habilitado() && recurso(); allow delete: if admin(); }
+
     match /config/{doc} {
       allow read: if habilitado();
       allow write: if admin();
-    }
-
-    // Choferes: cualquier habilitado puede agregar o corregir; borrar, solo el administrador.
-    match /choferes/{id} {
-      allow read, create, update: if habilitado();
-      allow delete: if admin();
     }
 
     // Viajes: cualquier habilitado crea (a su nombre) y agrega tramos ("sigue viaje");
