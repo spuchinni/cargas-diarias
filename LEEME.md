@@ -15,7 +15,7 @@ Publicada en https://spuchinni.github.io/cargas-diarias/ (GitHub Pages) con Fire
 - **Viaje** = tipo (ADA reparto / Tercero) + fletero + chofer + uno o más **tramos**
   (fecha, orígenes, destinos, N° de embarque/HM, aclaración). **➕ Sigue viaje** agrega el
   tramo siguiente (ej. REPARTO ADA → LAS MARÍAS → BUENOS AIRES → CEPAS + POMPEYA → ADA CTES).
-  Un viaje se termina solo cuando su último tramo se visa, o a mano con "Terminar viaje".
+  Un viaje se cierra solo cuando la planilla de HR lo visa, o a mano con **✅ Cerrar viaje** (= recepción en ADA: se pone la fecha y, si se tiene, el N° de HR; queda visado o visado con demora).
 - **Recursos**: fleteros, lugares y choferes arrancan vacíos. Se agregan desde el viaje con ＋
   (aviso de "recurso nuevo" y de nombres parecidos) o desde ⚙️ Catálogos. Fijos: REPARTO ADA
   (origen de los viajes de ADA) y ADA CTES (destino que se visa). Los choferes van por fletero.

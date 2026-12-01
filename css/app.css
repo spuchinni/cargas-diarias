@@ -267,3 +267,7 @@ dialog#dlg::backdrop { background: rgba(15,25,45,.45); backdrop-filter: blur(2px
   .saludo h1 { font-size: 1.3rem; }
   .saludo .nuevo { width: 100%; }
 }
+
+.vc-acciones .cerrar { border-color: var(--ok); color: var(--ok); }
+.vc-acciones .cerrar:hover { background: var(--ok2); }
+.recibido { margin: 10px 0 0; font-size: .88rem; color: var(--ok); }

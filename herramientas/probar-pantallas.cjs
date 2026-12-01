@@ -29,7 +29,6 @@ const BASE = 'http://app.local/?demo';
     await p.click(boton); await p.waitForSelector('#dlg[open]');
     await p.fill('#fRec [name=nombre]', nombre);
     if (zona) await p.selectOption('#fRec [name=zona]', zona);
-    if (cruza != null) await p.setChecked('#fRec [name=cruza]', cruza);
     await p.click('#fRec .primario'); await p.waitForSelector('#dlg:not([open])', { state: 'attached' });
   };
   const nuevo = async () => { await p.click('.nuevo'); await p.waitForSelector('#fViaje'); };
@@ -86,6 +85,12 @@ const BASE = 'http://app.local/?demo';
   await nuevo(); await recurso('#nuevoFletero', 'YAYA');
   console.log('Repetido:', await p.textContent('#aviso'));
   await p.goto(BASE + '#inicio'); await p.waitForSelector('.kpis');
+  // Cerrar viaje (recepción en ADA a mano) del viaje en ruta de Yaya
+  await p.click('.kpi.k-ruta'); await p.hover('.vcard'); await p.click('.vcard .cerrar');
+  await p.waitForSelector('#dlg[open]'); await p.fill('#fCerrar [name=fecha]', '2026-12-01'); await p.fill('#fCerrar [name=hr]', '9999');
+  await foto('6b-cerrar', false);
+  await p.click('#fCerrar .primario'); await p.waitForTimeout(400);
+  console.log('Cerrar:', await p.textContent('#aviso'));
 
   // HR
   await p.click('#menuBtn'); await p.click('#menuLista >> text=HR recibidas');
@@ -94,14 +99,14 @@ const BASE = 'http://app.local/?demo';
   await p.goto(BASE + '#inicio'); await p.waitForSelector('.kpis'); await p.waitForTimeout(300);
   console.log('KPIs:', (await p.$$eval('.kpi', l => l.map(x => x.innerText.replace(/\s+/g, ' ')))).join(' | '));
   await foto('5-inicio', false);
-  await p.hover('.vcard >> nth=0'); await p.waitForTimeout(400); await foto('6-inicio-hover', false);
-  await p.click('.kpi.k-visados'); await p.waitForTimeout(200); await foto('7-visados', false);
+  await p.click('.kpi.k-faltan'); await p.hover('.vcard >> nth=0'); await p.waitForTimeout(400); await foto('6-inicio-hover', false);
+  await p.click('.kpi.k-visados'); await p.waitForTimeout(200); await p.hover('.vcard'); await p.waitForTimeout(400); await foto('7-visados', false);
   await p.goto(BASE + '#viajes'); await p.fill('[name=desde]', '2026-10-01'); await p.waitForTimeout(300);
   console.log('Estados:', (await p.textContent('.estados')).replace(/\s+/g, ' '));
   await p.goto(BASE + '#catalogos'); await p.waitForTimeout(300); await foto('8-catalogos');
 
   await p.setViewportSize({ width: 390, height: 844 });
-  await p.goto(BASE + '#inicio'); await p.waitForSelector('.kpis'); await p.click('.kpi.k-ruta');
+  await p.goto(BASE + '#inicio'); await p.waitForSelector('.kpis'); await p.click('.kpi.k-visados');
   await p.click('.vcard >> nth=0'); await p.waitForTimeout(400); await foto('9-cel-inicio');
   await nuevo(); await foto('10-cel-nuevo');
 

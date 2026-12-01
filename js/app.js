@@ -18,7 +18,8 @@ const cerrando = new Set();
 const $ = s => document.querySelector(s);
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const esAdmin = () => S.yo?.rol === 'admin';
-const todosLugares = () => [...LUGARES_FIJOS, ...S.lugaresCol];
+// Se cruza con la planilla de HR: ADA CTES y las entregas directas a cliente (no se elige a mano).
+const todosLugares = () => [...LUGARES_FIJOS, ...S.lugaresCol.map(x => ({ ...x, cruza: x.zona === 'cli' }))];
 const cat = () => ({ fleteros: S.fleteros, lugares: todosLugares() });
 const fletero = i => S.fleteros.find(x => x.id === i)?.nombre || '';
 const chofer = i => S.choferes.find(x => x.id === i)?.nombre || '';
@@ -59,7 +60,7 @@ function estadoViaje(v) {
 const EST_VIAJE = {
   ...ESTADOS,
   enruta: { txt: 'En ruta', ico: '🛣️', orden: 2.5 },
-  terminado: { txt: 'Terminado', ico: '🏁', orden: 6 },
+  terminado: { txt: 'Cerrado', ico: '🏁', orden: 6 },
 };
 
 // ───────────── agregar un recurso nuevo (con advertencia) ─────────────
@@ -77,14 +78,10 @@ function agregarRecurso(tipo, extra = {}) {
       <datalist id="dlgLista">${lista.map(x => `<option value="${h(x.nombre)}">`).join('')}</datalist>
       <p class="parecidos" id="parecidos"></p>
       ${tipo === 'lugares' ? `
-        <label>Zona <select name="zona">${ZONAS.filter(z => z.id !== 'ada').map(z => `<option value="${z.id}" ${z.id === extra.zona ? 'selected' : ''}>${z.nombre}</option>`).join('')}</select></label>
-        <label class="check"><input type="checkbox" name="cruza"> Se recibe en ADA o es entrega directa a cliente (se visa con la planilla de HR)</label>` : ''}
+        <label>Zona <select name="zona">${ZONAS.filter(z => z.id !== 'ada').map(z => `<option value="${z.id}" ${z.id === extra.zona ? 'selected' : ''}>${z.nombre}</option>`).join('')}</select></label>` : ''}
       <div class="botones"><button class="primario" value="ok">Sí, agregar</button><button class="boton" value="no" formnovalidate>Cancelar</button></div>
     </form>`;
     const f = $('#fRec');
-    const zona = f.zona;
-    if (zona) zona.onchange = () => { f.cruza.checked = zona.value === 'cli'; };
-    if (zona) f.cruza.checked = zona.value === 'cli';
     f.nombre.oninput = () => {
       const n = norm(f.nombre.value);
       const pa = n.length > 2 ? lista.filter(x => norm(x.nombre).includes(n) || n.includes(norm(x.nombre))).slice(0, 4) : [];
@@ -97,7 +94,7 @@ function agregarRecurso(tipo, extra = {}) {
       const ya = lista.find(x => norm(x.nombre) === norm(nombre));
       if (ya) { aviso(`"${ya.nombre}" ya existía: quedó elegido.`); return ok(ya.id); }
       const doc = { nombre, ...(tipo === 'choferes' ? { fletero: extra.fletero } : {}),
-        ...(tipo === 'lugares' ? { zona: f.zona.value, cruza: f.cruza.checked } : {}), ...(tipo === 'fleteros' ? { alias: [] } : {}),
+        ...(tipo === 'lugares' ? { zona: f.zona.value } : {}), ...(tipo === 'fleteros' ? { alias: [] } : {}),
         agregadoPor: S.yo.nombre };
       try {
         const i = await Datos.guardar(tipo, doc);
@@ -143,6 +140,7 @@ function suscribir() {
 function recalcular() {
   if (!Object.values(S.listo).every(Boolean)) return;
   S.cruce = cruzar(tramosPlanos(S.viajes), S.recs, cat(), hoy());
+  recepcionesManuales();
   autoCerrar();
   // En los formularios no se redibuja (se perdería lo que se está escribiendo).
   if (ruta() === 'viaje' && $('#fViaje')) return;
@@ -151,7 +149,20 @@ function recalcular() {
   ir();
 }
 
-// Un viaje cuyo último tramo ya llegó a ADA queda terminado solo.
+// "Cerrar viaje" = recepción en ADA cargada a mano. Si la planilla de HR no lo visó, vale esa fecha.
+function recepcionesManuales() {
+  for (const v of S.viajes) {
+    const r = v.recepcion, t = v.tramos?.at(-1);
+    if (!r?.fecha || !t) continue;
+    const k = claveTramo(v, t), p = S.cruce.porCarga[k];
+    if (p && ['visado', 'demora'].includes(p.estado)) continue;
+    const d = Math.max(0, dias(t.fecha, r.fecha));
+    S.cruce.porCarga[k] = { estado: d * 24 <= LIMITE_HS ? 'visado' : 'demora', dias: d, via: 'manual',
+      recepciones: [{ embarque: r.hr || 's/n', fecha: r.fecha }], por: r.por };
+  }
+}
+
+// Un viaje cuyo último tramo ya llegó a ADA queda cerrado solo.
 function autoCerrar() {
   for (const v of S.viajes) {
     if (v.cerrado || cerrando.has(v.id)) continue;
@@ -252,10 +263,11 @@ function tarjetaViaje(v) {
       <small>${v.tramos.length > 1 ? `${v.tramos.length} tramos · ` : ''}${hace(ult.fecha)}</small></div>
     <div class="vc-mas"><div>
       <ol class="tramos">${tramos}</ol>
+      ${v.recepcion?.fecha ? `<p class="recibido">✅ Recibido en ADA el ${fechaAr(v.recepcion.fecha)}${v.recepcion.hr ? ` · HR ${h(v.recepcion.hr)}` : ''} <small>(cerrado por ${h(v.recepcion.por || '')})</small></p>` : ''}
       <div class="vc-acciones">
         ${abierto ? `<a class="boton chico" href="#viaje?sigue=${encodeURIComponent(v.id)}">➕ Sigue viaje</a>` : ''}
         <a class="link" href="#viaje?id=${encodeURIComponent(v.id)}">Editar</a>
-        ${abierto ? `<button class="link terminar" data-id="${h(v.id)}">Terminar viaje</button>` : ''}
+        ${abierto ? `<button class="boton chico cerrar" data-id="${h(v.id)}">✅ Cerrar viaje</button>` : ''}
       </div>
     </div></div>
   </article>`;
@@ -298,17 +310,39 @@ function pantallaInicio() {
 }
 
 document.addEventListener('click', async e => {
-  const t = e.target.closest('.terminar');
-  if (t) {
-    if (!confirm('¿Terminar este viaje? (por ejemplo, volvió vacío o no viene a ADA)')) return;
-    try { await Datos.guardarViaje({ id: t.dataset.id, cerrado: true }, S.yo); aviso('Viaje terminado.'); }
-    catch (er) { aviso('No se pudo: ' + er.message, true); }
-    return;
-  }
+  const t = e.target.closest('.cerrar');
+  if (t) { cerrarViaje(S.viajes.find(v => v.id === t.dataset.id)); return; }
   // En pantallas táctiles la tarjeta se abre tocándola.
   const c = e.target.closest('.vcard');
   if (c && !e.target.closest('a, button')) c.classList.toggle('abierta');
 });
+
+// Cerrar viaje = se recibió en ADA (visado a mano, con la fecha de recepción).
+function cerrarViaje(v) {
+  if (!v) return;
+  const t = v.tramos.at(-1);
+  const d = $('#dlg');
+  d.innerHTML = `<form method="dialog" id="fCerrar">
+    <h2>✅ Cerrar viaje</h2>
+    <p>Confirma que <b>${h(fletero(v.fletero))}</b> llegó y se <b>recibió en ADA</b>. Queda visado.</p>
+    <p class="info">Último tramo: ${fechaAr(t.fecha)} · ${h(lugares(t.origenes))} → ${h(lugares(t.destinos))}</p>
+    <div class="fila2">
+      <label>Fecha de recepción en ADA <input type="date" name="fecha" value="${hoy()}" min="${t.fecha}" max="${hoy()}" required></label>
+      <label>N° de HR <small>(si lo tienes)</small><input name="hr" placeholder="ej. 5530"></label>
+    </div>
+    <div class="botones"><button class="primario" value="ok">Sí, cerrar viaje</button><button class="boton" value="no" formnovalidate>Cancelar</button></div>
+  </form>`;
+  const f = $('#fCerrar');
+  d.onclose = async () => {
+    if (d.returnValue !== 'ok' || !f.fecha.value) return;
+    const dd = dias(t.fecha, f.fecha.value);
+    try {
+      await Datos.guardarViaje({ id: v.id, cerrado: true, recepcion: { fecha: f.fecha.value, hr: f.hr.value.trim(), por: S.yo.nombre } }, S.yo);
+      aviso(dd * 24 <= LIMITE_HS ? 'Viaje cerrado: visado ✔' : `Viaje cerrado: visado con demora (${dd} días).`);
+    } catch (er) { aviso('No se pudo cerrar: ' + er.message, true); }
+  };
+  d.showModal();
+}
 
 // ───────────── nuevo viaje / editar / sigue viaje ─────────────
 function opcionesLugares(elegido, sinFijo) {
@@ -437,7 +471,7 @@ function pantallaViaje() {
     if (t.closest('.mas-lugar')) {
       const sel = t.closest('.conboton').querySelector('select');
       const campo = t.closest('[data-campo]').dataset.campo;
-      const i = await agregarRecurso('lugares', { zona: campo === 'destinos' ? 'cli' : 'bsas' });
+      const i = await agregarRecurso('lugares', { zona: 'bsas' });
       if (!i) return;
       // refresca todas las listas de lugares conservando lo elegido
       f.querySelectorAll('[data-campo] select').forEach(s => {
@@ -480,6 +514,7 @@ function pantallaViaje() {
       ultima: tramos.reduce((m, t) => (t.fecha > m ? t.fecha : m), ''),
       cerrado: sigue ? false : (base?.cerrado ?? false),
     };
+    if (sigue && base?.recepcion) viaje.recepcion = null; // sigue viaje: deja de estar recibido
     if (base) viaje.id = base.id;
     const btn = f.querySelector('.primario'); btn.disabled = true;
     try {
@@ -511,6 +546,7 @@ function celdaEstado(id) {
     det = p.recepciones.map(r => `HR ${h(r.embarque)} · ${fechaAr(r.fecha)}`).join('<br>') +
       (p.dias > 0 ? ` · ${p.dias} día${p.dias > 1 ? 's' : ''}` : '') +
       (p.via === 'fletero' ? ' <span class="nota" title="Cruzado por fletero y fecha (sin N° de embarque)">≈</span>' : '') +
+      (p.via === 'manual' ? `<br><span class="nota">Cerrado a mano${p.por ? ' por ' + h(p.por) : ''}</span>` : '') +
       (p.otroFletero ? '<br><span class="alerta">La HR dice otro fletero</span>' : '');
   } else if (['demorado', 'sinrecepcion'].includes(p.estado)) det = `${p.dias} días sin recepción`;
   return `<span class="estado e-${p.estado}">${e.ico} ${e.txt}</span>${det ? `<small class="det">${det}</small>` : ''}`;
@@ -694,10 +730,10 @@ function pantallaCatalogos() {
     </tbody></table></div><button class="boton agregar" data-col="fleteros">+ Agregar fletero</button></details>
   <details class="tarjeta"><summary><h2>📍 Lugares (${n(lu)} + 2 fijos)</h2></summary>
     <p class="info">Fijos: <b>REPARTO ADA</b> (origen de los viajes de ADA) y <b>ADA CTES</b>.</p>
-    <div class="tabla"><table class="editable" data-col="lugares"><thead><tr><th>Nombre</th><th>Zona</th><th title="Un tramo que va a este lugar se busca en la planilla de HR">Se visa con HR</th><th>Usos</th><th>Oculto</th></tr></thead><tbody>
+    <div class="tabla"><table class="editable" data-col="lugares"><thead><tr><th>Nombre</th><th>Zona</th><th>Usos</th><th>Oculto</th></tr></thead><tbody>
     ${lu.map(x => `<tr data-id="${h(x.id)}"><td><input data-c="nombre" value="${h(x.nombre)}"></td>
       <td><select data-c="zona">${ZONAS.filter(z => z.id !== 'ada').map(z => `<option value="${z.id}" ${x.zona === z.id ? 'selected' : ''}>${z.nombre}</option>`).join('')}</select></td>
-      <td class="centro"><input type="checkbox" data-c="cruza" ${x.cruza ? 'checked' : ''}></td>${uso(x)}${ocultoTd(x)}</tr>`).join('') || '<tr><td colspan="5" class="vacio">Vacío.</td></tr>'}
+${uso(x)}${ocultoTd(x)}</tr>`).join('') || '<tr><td colspan="4" class="vacio">Vacío.</td></tr>'}
     </tbody></table></div><button class="boton agregar" data-col="lugares">+ Agregar lugar</button></details>
   <details class="tarjeta"><summary><h2>🧑‍✈️ Choferes (${n(ch)})</h2></summary>
     <p class="info">Los choferes se agregan desde el viaje (＋ al lado del chofer), porque van con su fletero.</p>
