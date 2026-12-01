@@ -47,9 +47,7 @@ async function crearFirebase() {
     // logins/<usuario> dice con qué cuenta entra hoy ese usuario (cambia al darle una contraseña nueva).
     async entrar(usuario, pass) {
       let mail = aMail(usuario);
-      if (!usuario.includes('@')) {
-        try { const l = await F.getDoc(ref('logins', clave(usuario))); if (l.exists()) mail = l.data().email; } catch (e) { /* prueba directo */ }
-      }
+      try { const l = await F.getDoc(ref('logins', clave(usuario))); if (l.exists()) mail = l.data().email; } catch (e) { /* prueba directo */ }
       return A.signInWithEmailAndPassword(auth, mail, pass);
     },
     salir: () => A.signOut(auth),
@@ -109,16 +107,16 @@ async function crearFirebase() {
       const mail = aMail(usuario);
       const uid = await this._cuenta(mail, pass);
       await F.setDoc(ref('usuarios', uid), { nombre, rol, email: mail, usuario: clave(usuario), version: 1 });
-      if (!usuario.includes('@')) await F.setDoc(ref('logins', clave(usuario)), { email: mail });
+      await F.setDoc(ref('logins', clave(usuario)), { email: mail });
     },
     // Contraseña nueva para otro usuario: Firebase no deja cambiarla sin servidor, así que se crea
     // una cuenta nueva (juan.r2@…) con esa contraseña, se copia el perfil y "juan" pasa a entrar con ella.
-    // La cuenta vieja queda bloqueada. Si entra con mail real, se le manda el mail para que la cambie.
+    // La cuenta vieja queda bloqueada. Vale también para los que entran con mail real
+    // (fojeda@adalogistica.com sigue entrando escribiendo ese mail).
     async nuevaClave(u, pass) {
-      if (!u.email.endsWith('@' + DOMINIO)) { await A.sendPasswordResetEmail(auth, u.email); return 'mail'; }
-      const usuario = u.usuario || deMail(u.email);
+      const usuario = clave(u.usuario || deMail(u.email));
       const version = (u.version || 1) + 1;
-      const mail = `${usuario}.r${version}@${DOMINIO}`;
+      const mail = `${usuario.replace(/[^a-z0-9._-]/g, '_')}.r${version}@${DOMINIO}`;
       const uid = await this._cuenta(mail, pass);
       await F.setDoc(ref('usuarios', uid), { nombre: u.nombre, rol: u.rol, email: mail, usuario, version, bloqueado: !!u.bloqueado, antes: u.uid });
       await F.setDoc(ref('logins', usuario), { email: mail });

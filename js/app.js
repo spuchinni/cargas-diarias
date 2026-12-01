@@ -785,7 +785,7 @@ function usuariosLista() {
   box.innerHTML = `<div class="tabla"><table class="editable"><thead><tr><th>Nombre</th><th>Usuario</th><th>Rol</th><th>Activo</th><th></th></tr></thead><tbody>
     ${us.map(u => { const yo = u.uid === S.yo.uid; return `<tr data-uid="${h(u.uid)}" class="${u.bloqueado ? 'bloqueado' : ''}">
       <td><input data-u="nombre" value="${h(u.nombre)}" aria-label="Nombre"></td>
-      <td>${h(deMail(u.email))}${yo ? ' <span class="tag">tú</span>' : ''}</td>
+      <td>${h(usuarioDe(u))}${yo ? ' <span class="tag">tú</span>' : ''}</td>
       <td><select data-u="rol" ${yo ? 'disabled' : ''} aria-label="Rol"><option value="encargado" ${u.rol !== 'admin' ? 'selected' : ''}>Encargado</option><option value="admin" ${u.rol === 'admin' ? 'selected' : ''}>Administrador</option></select></td>
       <td class="centro"><input type="checkbox" data-u="activo" ${u.bloqueado ? '' : 'checked'} ${yo ? 'disabled' : ''} aria-label="Activo"></td>
       <td>${yo ? '' : '<button type="button" class="boton chico nueva-clave">🔑 Nueva contraseña</button>'}</td></tr>`; }).join('')}
@@ -803,17 +803,17 @@ function usuariosLista() {
 }
 
 // El administrador le da una contraseña nueva a otro usuario (sigue entrando con el mismo usuario).
+// Con qué entra: su usuario (juan) o su mail real (fojeda@adalogistica.com).
+const usuarioDe = u => u.usuario || deMail(u.email) || '—';
+
 function darNuevaClave(u) {
   if (!u) return;
-  const conMail = deMail(u.email).includes('@');
   const d = $('#dlg');
   d.innerHTML = `<form method="dialog" id="fNueva">
     <h2>🔑 Nueva contraseña</h2>
-    ${conMail
-      ? `<p><b>${h(u.nombre)}</b> entra con su mail (${h(u.email)}). Le va a llegar un mail para que elija una contraseña nueva.</p>`
-      : `<p>Contraseña nueva para <b>${h(u.nombre)}</b> (usuario <b>${h(deMail(u.email))}</b>). Después pásasela: sigue entrando con el mismo usuario.</p>
-         <label>Contraseña nueva <small>(mínimo 6)</small><input name="nueva" minlength="6" required autocomplete="off"></label>`}
-    <div class="botones"><button class="primario" value="ok">${conMail ? 'Mandar el mail' : 'Guardar contraseña'}</button><button class="boton" value="no" formnovalidate>Cancelar</button></div>
+    <p>Contraseña nueva para <b>${h(u.nombre)}</b> (entra con <b>${h(usuarioDe(u))}</b>). Después pásasela: sigue entrando igual que siempre.</p>
+    <label>Contraseña nueva <small>(mínimo 6)</small><input name="nueva" minlength="6" required autocomplete="off"></label>
+    <div class="botones"><button class="primario" value="ok">Guardar contraseña</button><button class="boton" value="no" formnovalidate>Cancelar</button></div>
   </form>`;
   const f = $('#fNueva');
   f.onsubmit = async e => {
@@ -823,7 +823,7 @@ function darNuevaClave(u) {
     try {
       const r = await Datos.nuevaClave(u, f.nueva?.value);
       d.close();
-      aviso(r === 'mail' ? `Mail enviado a ${u.email}.` : `Listo: ${deMail(u.email)} ya entra con la contraseña nueva.`);
+      aviso(`Listo: ${usuarioDe(u)} ya entra con la contraseña nueva.`);
     } catch (er) { aviso('No se pudo: ' + er.message, true); btn.disabled = false; }
   };
   d.onclose = null;
