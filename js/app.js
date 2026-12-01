@@ -354,8 +354,7 @@ function opcionesLugares(elegido, sinFijo) {
 }
 
 // Lista de lugares (origen o destino) con su ＋ y "otro más".
-function campoLugares(campo, ids, fijo) {
-  if (fijo) return `<div class="fijo" data-campo="${campo}" data-fijo="${fijo}">📍 ${h(lugar(fijo).nombre)} <small>(fijo)</small></div>`;
+function campoLugares(campo, ids) {
   const vals = ids.length ? ids : [''];
   return `<div class="lugares" data-campo="${campo}">${vals.map((id, i) => `
     <div class="conboton"><select>${opcionesLugares(id, campo === 'destinos' ? false : true)}</select>
@@ -370,10 +369,13 @@ function htmlTramo(t, n, total, tipo) {
   return `<details class="tramo" data-tid="${h(t.id)}" ${n === total - 1 ? 'open' : ''}>
     <summary><b>Tramo ${n + 1}</b>${n ? ' · sigue viaje' : ''} <span class="res">${h(resumen)}</span></summary>
     ${total > 1 ? '<button type="button" class="link quitar">Quitar tramo</button>' : ''}
-    <div class="fila3">
-      <label>Fecha de carga <input type="date" name="fecha" value="${h(t.fecha)}" max="${sumarDias(hoy(), 1)}"></label>
-      <div class="campo"><span class="etq">Origen</span>${campoLugares('origenes', t.origenes || [], fijo)}</div>
-      <div class="campo"><span class="etq">Destino</span>${campoLugares('destinos', t.destinos || [])}</div>
+    <div class="fila3 ${fijo ? 'sin-origen' : ''}">
+      <label>${fijo ? 'Fecha de salida' : 'Fecha de carga'} <input type="date" name="fecha" value="${h(t.fecha)}" max="${sumarDias(hoy(), 1)}"></label>
+      ${fijo
+        // Viaje de ADA: el primer tramo sale del reparto (lo dice el botón de arriba), no se muestra el origen.
+        ? `<div hidden data-campo="origenes" data-fijo="${fijo}"></div>`
+        : `<div class="campo"><span class="etq">Origen</span>${campoLugares('origenes', t.origenes || [])}</div>`}
+      <div class="campo"><span class="etq">${fijo ? 'Después del reparto va a' : 'Destino'}</span>${campoLugares('destinos', t.destinos || [])}</div>
     </div>
     <details class="masdatos" ${t.embarque || t.aclaracion ? 'open' : ''}><summary>N° de embarque / HM y aclaración</summary>
       <div class="fila2">

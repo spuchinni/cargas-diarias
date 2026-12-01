@@ -186,7 +186,7 @@ details[open] > summary { margin-bottom: 8px; }
 .etq { display: block; font-weight: 600; font-size: .9rem; margin-bottom: 4px; }
 .conboton + .conboton { margin-top: 6px; }
 .fila3 { display: grid; grid-template-columns: 160px 1fr 1fr; gap: 0 12px; align-items: start; }
-.fijo { margin-top: 4px; padding: 10px 12px; border-radius: 8px; background: var(--marca2); color: var(--marca); font-weight: 600; }
+.fila3.sin-origen { grid-template-columns: 160px 1fr; }
 .lugares .link { margin-top: 6px; display: inline-block; }
 .masdatos { margin: 0 0 12px; }
 .masdatos > summary { color: var(--marca); font-size: .88rem; padding: 4px 0 10px; }
