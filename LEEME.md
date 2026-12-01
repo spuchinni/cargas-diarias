@@ -1,48 +1,49 @@
-# Cargas diarias
+# Gestión de Cargas
 
-App web para que los encargados de depósito registren las cargas del día (celular o PC) y
-el visado automático contra la planilla de HR recibidas en ADA que sale del sistema.
+App web (celular y PC) para que los encargados de depósito registren los viajes y el visado
+automático contra la planilla de HR recibidas en ADA que sale del sistema.
 
-- **Encargados**: ➕ Cargar (fecha, fletero, orígenes, N° de embarque/HM, destinos, directo, aclaración,
-  "No se cargó nada") y 📋 Cargas. Pueden corregir o borrar lo suyo hasta 2 días después.
-- **Administrador**: además 📥 HR recibidas (subir el Excel del sistema, ver HR sin carga),
-  📊 Resumen por fletero y mes, ⚙️ Catálogos (fleteros con sus otros nombres, orígenes, destinos,
-  usuarios, importar la planilla vieja).
+Publicada en https://spuchinni.github.io/cargas-diarias/ (GitHub Pages) con Firebase
+(proyecto `cargas-diarias-f8a9a`: Authentication + Firestore).
+
+## Cómo funciona
+- **Entrada**: usuario y contraseña (los encargados tienen un usuario corto, ej. `juan`; en Firebase
+  queda como `juan@gestion-cargas.ada`). La sesión se cierra al cerrar la ventana.
+- **Inicio**: viajes que faltan llegar a ADA, viajes en ruta (sin carga de vuelta todavía) y
+  movimientos de ayer. Botón **➕ Nuevo viaje**; menú ☰ con el resto.
+- **Viaje** = tipo (ADA reparto / Tercero) + fletero + chofer + uno o más **tramos**
+  (fecha, orígenes, destinos, N° de embarque/HM, aclaración). **➕ Sigue viaje** agrega el
+  tramo siguiente (ej. REPARTO ADA → LAS MARÍAS → BUENOS AIRES → CEPAS + POMPEYA → ADA CTES).
+  Un viaje se termina solo cuando su último tramo se visa, o a mano con "Terminar viaje".
+- **Choferes**: por fletero; los encargados los agregan desde el viaje (＋).
+- **Administrador**: 📥 HR recibidas (subir el Excel, ver HR sin viaje), 📊 Resumen,
+  ⚙️ Catálogos (fleteros con sus otros nombres de la planilla de HR, lugares con zona y si se
+  visan, choferes, usuarios).
 
 ## Visado (js/cruce.js)
+Solo los tramos cuyo destino tiene "Se visa con HR" (ADA CTES y clientes directos).
 1. Por **N° de embarque/HM** (exacto; los pedidos de CEPAS 6100005530 = HR 5530).
-2. Si no hay número: por **fletero + fecha** (la HR más cercana hasta 10 días después; se marca con ≈).
+2. Si no hay número: por **fletero + fecha** (la HR más cercana hasta 10 días después; se marca ≈).
 
 | Estado | Cuándo |
 |---|---|
-| ✅ Visado | recibida en ADA en 24 hs o menos |
-| 🟠 Visado con demora | recibida después de 24 hs |
+| ✅ Visado | recibido en ADA en 24 hs o menos |
+| 🟠 Visado con demora | recibido después de 24 hs |
 | ⏳ En viaje | sin recepción, menos de 24 hs |
 | ⚠️ Demorado | sin recepción, más de 24 hs |
 | ❌ Sin recepción | sin recepción después de 7 días |
-| ❔ Falta planilla HR | la carga es anterior a las planillas subidas |
-| ➖ No se cruza | destino que no pasa por ADA (ej. Buenos Aires) |
+| ❔ Falta planilla HR | el tramo es anterior a las planillas subidas |
+| ➖ No va a ADA | tramo intermedio (reparto, a Buenos Aires, etc.) |
 
-Las demoras se miden hasta la fecha de la última planilla de HR subida (no hasta hoy), para que una
-planilla atrasada no marque todo como demorado.
+Las demoras se miden hasta la fecha de la última planilla de HR subida (no hasta hoy).
 
-## Puesta en marcha (una sola vez)
-1. Firebase → Authentication → Comenzar → habilitar **Correo electrónico/contraseña**.
-2. Firebase → Firestore Database → Crear base de datos (modo producción, ubicación `southamerica-east1`).
-   En **Reglas** pegar `firestore.rules` y Publicar.
-3. Firebase → Configuración del proyecto → Tus apps → **App web** (`</>`) → copiar `apiKey`,
-   `messagingSenderId` y `appId` a `js/config.js`.
-4. Authentication → Usuarios → Agregar usuario (tu mail y contraseña). Copiar el **UID**.
-   Firestore → Iniciar colección `usuarios` → ID del documento = ese UID → campos
-   `nombre` (texto) y `rol` = `admin`.
-5. Authentication → Configuración → Dominios autorizados → agregar `spuchinni.github.io`.
-6. GitHub → Settings → Pages → Deploy from a branch → `main` / raíz.
-7. Entrar a la app, ⚙️ Catálogos → crear los usuarios de los dos encargados e importar `CARGAS_DIARIAS.xlsx`.
+## Firebase (una sola vez)
+1. Authentication: habilitar Correo electrónico/contraseña; dominio autorizado `spuchinni.github.io`.
+2. Firestore: publicar `firestore.rules` (Reglas → pegar → Publicar). **Volver a publicarlas si cambian.**
+3. Administrador: usuario en Authentication + documento `usuarios/<UID>` con `nombre` y `rol: admin`.
+4. Desde la app, ⚙️ Catálogos → crear los usuarios de los encargados.
 
 ## Probar sin Firebase
-`?demo` en la dirección (o `js/config.js` sin `apiKey`): los datos quedan en el navegador.
-`?demo&rol=encargado` muestra lo que ve un encargado.
-
-- `node herramientas/probar-cruce.mjs CARGAS.xlsx HR.xlsx` → cruce en la consola.
-- `node herramientas/probar-pantallas.cjs CARGAS.xlsx HR.xlsx carpeta` → prueba en el navegador y capturas.
-  (Necesitan `npm install`.)
+`?demo` en la dirección: los datos quedan en el navegador. `?demo&rol=encargado` = vista de encargado.
+`node herramientas/probar-pantallas.cjs Planilla_HR.xlsx carpeta` hace el recorrido completo y saca
+capturas (necesita `npm install`).

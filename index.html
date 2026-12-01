@@ -3,20 +3,24 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Cargas diarias</title>
-<meta name="theme-color" content="#1f4e79">
+<title>Gestión de Cargas</title>
+<meta name="theme-color" content="#215096">
 <link rel="manifest" href="manifest.json">
-<link rel="icon" href="img/icono.svg" type="image/svg+xml">
+<link rel="icon" href="img/ada.png" type="image/png">
 <link rel="apple-touch-icon" href="img/icono-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="stylesheet" href="css/app.css">
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" defer></script>
 </head>
-<body>
+<body class="fuera">
 <header id="barra" hidden>
-  <strong class="marca">🚚 Cargas diarias</strong>
-  <nav id="menu"></nav>
+  <a href="#inicio" class="marca"><img src="img/ada.png" alt="" width="32" height="32"> <span>Gestión de Cargas</span></a>
   <span id="quien"></span>
+  <a href="#inicio" class="boton-barra" title="Inicio">🏠 <span>Inicio</span></a>
+  <div class="menu">
+    <button id="menuBtn" class="boton-barra" aria-haspopup="true" aria-expanded="false" aria-controls="menuLista">☰ <span>Menú</span></button>
+    <nav id="menuLista" hidden></nav>
+  </div>
 </header>
 <div id="demo" hidden>Modo demostración: los datos quedan solo en este navegador.</div>
 <main id="app"><p class="cargando">Cargando…</p></main>

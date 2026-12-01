@@ -1,9 +1,26 @@
-// Catálogos iniciales, armados con los nombres que aparecen en CARGAS_DIARIAS.xlsx
-// y en la planilla de HR recibidas. "alias" = otras formas en que aparece el nombre
-// (sobre todo en la planilla del sistema). "claves" = palabras para reconocerlo al importar.
-// Después se editan desde la pestaña Catálogos.
+// Catálogos iniciales. Se corrigen con el tiempo desde ⚙️ Catálogos.
+// fleteros.alias = otras formas en que aparece el nombre en la planilla de HR del sistema.
+// lugares: sirven de origen y de destino de cada tramo.
+//   zona  = grupo en que se muestran.
+//   cruza = un tramo que va a ese lugar se busca en la planilla de HR recibidas en ADA (visado).
+
+export const VERSION_CAT = 2;
+
+export const ZONAS = [
+  { id: 'ada', nombre: 'ADA' },
+  { id: 'mis', nombre: 'Misiones / Virasoro' },
+  { id: 'bsas', nombre: 'Buenos Aires' },
+  { id: 'cli', nombre: 'Directo a cliente' },
+  { id: 'otro', nombre: 'Otros' },
+];
+
+export const TIPOS = {
+  ada: { nombre: 'ADA (reparto)', corto: 'ADA' },
+  tercero: { nombre: 'Tercero', corto: 'Tercero' },
+};
 
 export const SEMILLA = {
+  v: VERSION_CAT,
   fleteros: [
     { id: 'romero', nombre: 'ROMERO GUSTAVO', alias: [] },
     { id: 'dacos', nombre: 'DACOS', alias: ['DACCOS', 'TTE DACOS'] },
@@ -15,59 +32,60 @@ export const SEMILLA = {
     { id: 'zacarias', nombre: 'ZACARIAS MARCELO', alias: [] },
     { id: 'fernandez', nombre: 'FERNANDEZ RAUL', alias: [] },
     { id: 'agusto', nombre: 'DON AGUSTO', alias: ['DON AUGUSTO', 'TTE DON AUGUSTO'] },
-    { id: 'renato', nombre: 'DON RENATO', alias: ['RENATO', 'TTE RENATO'] },
+    { id: 'renato', nombre: 'DON RENATO', alias: ['TTE DON RENATO'] },
     { id: 'tentor', nombre: 'TENTOR MARCELO', alias: ['TTE TENTOR'] },
     { id: 'belazco', nombre: 'BELAZCO JOSE', alias: ['VELAZCO JOSE', 'BELAZCO JOSE RAUL'] },
     { id: 'belazcor', nombre: 'BELAZCO RICARDO', alias: [] },
     { id: 'soveron', nombre: 'SOVERON MARCELO', alias: [] },
     { id: 'ojeda', nombre: 'OJEDA FACUNDO', alias: ['FACU'] },
     { id: 'ural', nombre: 'TTE URAL', alias: ['TTE GURAL', 'URAL'] },
-    { id: 'mierez', nombre: 'MIEREZ', alias: ['MIEREZ EN CAMION DE ROMERO'] },
+    { id: 'mierez', nombre: 'MIEREZ', alias: [] },
     { id: 'manianes', nombre: 'MAÑANES', alias: [] },
     { id: 'beterete', nombre: 'BETERETE', alias: [] },
     { id: 'emilio', nombre: 'DON EMILIO', alias: [] },
     { id: 'fabio', nombre: 'FABIO', alias: [] },
     { id: 'laposta', nombre: 'LA POSTA', alias: [] },
-    { id: 'gamarra', nombre: 'SANCHEZ / GAMARRA', alias: [] },
+    { id: 'gamarra', nombre: 'GAMARRA', alias: [] },
   ],
-  origenes: [
-    { id: 'pompeya', nombre: 'POMPEYA (BS AS)', claves: ['POMPEYA', 'PONPEYA'] },
-    { id: 'branca', nombre: 'BRANCA (BS AS)', claves: ['BRANCA', 'BRNCA'] },
-    { id: 'cepas', nombre: 'CEPAS (BS AS)', claves: ['CEPAS'] },
-    { id: 'logicargo', nombre: 'LOGICARGO (BS AS)', claves: ['LOGICARGO'] },
-    { id: 'castro', nombre: 'CASTRO (BS AS)', claves: ['CASTRO'] },
-    { id: 'caccia', nombre: 'CACCIA (BS AS)', claves: ['CACCIA'] },
-    { id: 'maseti', nombre: 'MASETI', claves: ['MASETI'] },
-    { id: 'loginter', nombre: 'LOGINTER', claves: ['LOGINTER'] },
-    { id: 'lasmarias', nombre: 'LAS MARÍAS (VIRASORO)', claves: ['MARIAS', 'MARIA VIRASIRO', 'MARIA VIRASORO'] },
-    { id: 'acon', nombre: 'ACON TIMBER (VIRASORO)', claves: ['ACON', 'ACOTIMBER'] },
-    { id: 'asecor', nombre: 'ASECOR (VIRASORO)', claves: ['ASECOR'] },
-    { id: 'chodorge', nombre: 'CHODORGE (MONTE CARLO)', claves: ['CHODORGE', 'CHODORGUE', 'CHODORJE'] },
-    { id: 'teknofood', nombre: 'TEKNOFOOD (CTES)', claves: ['TEKNOFOOD'] },
-    { id: 'jbctes', nombre: 'JB (CTES)', claves: ['JB CTES'] },
-    { id: 'trebol', nombre: 'EL TRÉBOL (STA FE)', claves: ['TREBOL'] },
-    { id: 'santana', nombre: 'SANTANA (PUERTO TIROL)', claves: ['SANTANA'] },
-  ],
-  // cruza: false = no se busca en la planilla de HR recibidas en ADA (viajes de vuelta a Buenos Aires).
-  destinos: [
-    { id: 'adactes', nombre: 'ADA CTES', claves: ['ADA'], cruza: true },
-    { id: 'bsas', nombre: 'BUENOS AIRES', claves: ['BS AS', 'BUENOS AIRES', 'BATAN'], cruza: false },
-    { id: 'jbctes', nombre: 'JB CTES', claves: ['JB CTES'], cruza: true },
-    { id: 'jbposadas', nombre: 'JB POSADAS', claves: ['JB POSADAS'], cruza: true },
-    { id: 'castro', nombre: 'CASTRO', claves: ['CASTRO'], cruza: true },
-    { id: 'jeman', nombre: 'JEMAN CTES', claves: ['JEMAN'], cruza: true },
-    { id: 'kohn', nombre: 'KOHN (SÁENZ PEÑA)', claves: ['KOHN', 'KHON'], cruza: true },
-    { id: 'gastricini', nombre: 'GASTRICINI (CURUZÚ)', claves: ['GASTRICINI'], cruza: true },
-    { id: 'hettinger', nombre: 'HETTINGER (EL DORADO)', claves: ['HETTINGER'], cruza: true },
-    { id: 'santos', nombre: 'SANTOS (QUITILIPI)', claves: ['SANTOS'], cruza: true },
-    { id: 'onoko', nombre: 'ONOKO (LAS BREÑAS)', claves: ['ONOKO'], cruza: true },
-    { id: 'maycar', nombre: 'MAYCAR', claves: ['MAYCAR'], cruza: true },
-    { id: 'dimpro', nombre: 'DIMPRO (RCIA)', claves: ['DIMPRO'], cruza: true },
-    { id: 'pedro', nombre: 'PEDRO Y PEDRO (CURUZÚ)', claves: ['PEDRO'], cruza: true },
-    { id: 'treshermanos', nombre: 'TRES HERMANOS (GOYA)', claves: ['TRES HERMANOS'], cruza: true },
-    { id: 'ceferino', nombre: 'CEFERINO', claves: ['CEFERINO'], cruza: true },
-    { id: 'reconquista', nombre: 'RECONQUISTA (STA FE)', claves: ['RECONQUISTA'], cruza: true },
-    { id: 'trebol', nombre: 'EL TRÉBOL (STA FE)', claves: ['TREBOL'], cruza: true },
-    { id: 'reparto', nombre: 'REPARTO INTERIOR', claves: [], cruza: true },
+  lugares: [
+    { id: 'repartoada', nombre: 'REPARTO ADA (MISIONES)', zona: 'ada', cruza: false },
+    { id: 'adactes', nombre: 'ADA CTES', zona: 'ada', cruza: true },
+    { id: 'chodorge', nombre: 'CHODORGE (MONTE CARLO)', zona: 'mis', cruza: false },
+    { id: 'acon', nombre: 'ACON TIMBER (VIRASORO)', zona: 'mis', cruza: false },
+    { id: 'lasmarias', nombre: 'LAS MARÍAS (VIRASORO)', zona: 'mis', cruza: false },
+    { id: 'asecor', nombre: 'ASECOR (VIRASORO)', zona: 'mis', cruza: false },
+    { id: 'bsas', nombre: 'BUENOS AIRES', zona: 'bsas', cruza: false },
+    { id: 'cepas', nombre: 'CEPAS', zona: 'bsas', cruza: false },
+    { id: 'loginter', nombre: 'LOGINTER', zona: 'bsas', cruza: false },
+    { id: 'logicargo', nombre: 'LOGICARGO', zona: 'bsas', cruza: false },
+    { id: 'caccia', nombre: 'CACCIA', zona: 'bsas', cruza: false },
+    { id: 'pompeya', nombre: 'POMPEYA', zona: 'bsas', cruza: false },
+    { id: 'branca', nombre: 'BRANCA', zona: 'bsas', cruza: false },
+    { id: 'castro', nombre: 'CASTRO', zona: 'bsas', cruza: false },
+    { id: 'maseti', nombre: 'MASETI', zona: 'bsas', cruza: false },
+    { id: 'jbctes', nombre: 'JB CTES', zona: 'cli', cruza: true },
+    { id: 'jbposadas', nombre: 'JB POSADAS', zona: 'cli', cruza: true },
+    { id: 'jeman', nombre: 'JEMAN CTES', zona: 'cli', cruza: true },
+    { id: 'kohn', nombre: 'KOHN (SÁENZ PEÑA)', zona: 'cli', cruza: true },
+    { id: 'gastricini', nombre: 'GASTRICINI (CURUZÚ)', zona: 'cli', cruza: true },
+    { id: 'hettinger', nombre: 'HETTINGER (EL DORADO)', zona: 'cli', cruza: true },
+    { id: 'santos', nombre: 'SANTOS (QUITILIPI)', zona: 'cli', cruza: true },
+    { id: 'onoko', nombre: 'ONOKO (LAS BREÑAS)', zona: 'cli', cruza: true },
+    { id: 'maycar', nombre: 'MAYCAR', zona: 'cli', cruza: true },
+    { id: 'dimpro', nombre: 'DIMPRO (RCIA)', zona: 'cli', cruza: true },
+    { id: 'pedro', nombre: 'PEDRO Y PEDRO (CURUZÚ)', zona: 'cli', cruza: true },
+    { id: 'treshermanos', nombre: 'TRES HERMANOS (GOYA)', zona: 'cli', cruza: true },
+    { id: 'ceferino', nombre: 'CEFERINO', zona: 'cli', cruza: true },
+    { id: 'teknofood', nombre: 'TEKNOFOOD (CTES)', zona: 'otro', cruza: false },
+    { id: 'trebol', nombre: 'EL TRÉBOL (STA FE)', zona: 'otro', cruza: false },
+    { id: 'santana', nombre: 'SANTANA (PUERTO TIROL)', zona: 'otro', cruza: false },
+    { id: 'reconquista', nombre: 'RECONQUISTA (STA FE)', zona: 'otro', cruza: true },
+    { id: 'repartoint', nombre: 'REPARTO INTERIOR', zona: 'otro', cruza: true },
   ],
 };
+
+// Catálogo de la versión anterior (fleteros/origenes/destinos): se conservan los fleteros.
+export function migrarCatalogo(c) {
+  if (c?.v === VERSION_CAT) return c;
+  return { ...SEMILLA, fleteros: c?.fleteros?.length ? c.fleteros : SEMILLA.fleteros };
+}

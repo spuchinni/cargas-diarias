@@ -1,12 +1,11 @@
 rules_version = '2';
-// Reglas de Firestore para Cargas diarias.
+// Reglas de Firestore para Gestión de Cargas.
 // Se publican en: Consola de Firebase → Firestore Database → Reglas (pegar todo y "Publicar").
 service cloud.firestore {
   match /databases/{database}/documents {
     function entro() { return request.auth != null; }
-    function perfil() { return get(/databases/$(database)/documents/usuarios/$(request.auth.uid)).data; }
     function habilitado() { return entro() && exists(/databases/$(database)/documents/usuarios/$(request.auth.uid)); }
-    function admin() { return habilitado() && perfil().rol == 'admin'; }
+    function admin() { return habilitado() && get(/databases/$(database)/documents/usuarios/$(request.auth.uid)).data.rol == 'admin'; }
 
     // Perfiles: cada uno lee el suyo; el administrador los ve y crea todos.
     match /usuarios/{uid} {
@@ -14,24 +13,27 @@ service cloud.firestore {
       allow write: if admin();
     }
 
-    // Catálogos: los leen todos los habilitados; los cambia el administrador.
+    // Catálogos (fleteros y lugares): los leen todos; los cambia el administrador.
     match /config/{doc} {
       allow read: if habilitado();
       allow write: if admin();
     }
 
-    // Cargas: los encargados crean a su nombre y pueden corregir/borrar lo suyo hasta 2 días después.
-    match /cargas/{id} {
+    // Choferes: cualquier habilitado puede agregar o corregir; borrar, solo el administrador.
+    match /choferes/{id} {
+      allow read, create, update: if habilitado();
+      allow delete: if admin();
+    }
+
+    // Viajes: cualquier habilitado crea (a su nombre) y agrega tramos ("sigue viaje");
+    // borrar, el administrador o quien lo creó hasta 2 días después.
+    match /viajes/{id} {
       allow read: if habilitado();
-      allow create: if admin() || (habilitado()
-        && request.resource.data.usuario.uid == request.auth.uid
-        && request.resource.data.fecha is string);
-      allow update: if admin() || (habilitado()
-        && resource.data.usuario.uid == request.auth.uid
-        && request.resource.data.usuario.uid == request.auth.uid
-        && resource.data.creada > request.time - duration.value(2, 'd'));
-      allow delete: if admin() || (habilitado()
-        && resource.data.usuario.uid == request.auth.uid
+      allow create: if habilitado() && request.resource.data.usuario.uid == request.auth.uid
+        && request.resource.data.tramos is list && request.resource.data.tramos.size() > 0;
+      allow update: if habilitado() && request.resource.data.usuario == resource.data.usuario
+        && request.resource.data.tramos is list && request.resource.data.tramos.size() > 0;
+      allow delete: if admin() || (habilitado() && resource.data.usuario.uid == request.auth.uid
         && resource.data.creada > request.time - duration.value(2, 'd'));
     }
 

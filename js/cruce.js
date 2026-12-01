@@ -13,7 +13,7 @@ export const ESTADOS = {
   demorado:     { txt: 'Demorado',          ico: '⚠️', orden: 1 },
   sinrecepcion: { txt: 'Sin recepción',     ico: '❌', orden: 0 },
   sindatos:     { txt: 'Falta planilla HR',  ico: '❔', orden: 2 },
-  noaplica:     { txt: 'No se cruza',       ico: '➖', orden: 6 },
+  noaplica:     { txt: 'No va a ADA',       ico: '➖', orden: 6 },
   sincarga:     { txt: 'No se cargó nada',  ico: '·',  orden: 7 },
 };
 
@@ -38,12 +38,12 @@ export function fleteroDe(texto, fleteros) {
   return mejor;
 }
 
-// cargas: [{id, fecha, fletero, destinos[], embarque, sinCarga}]
+// cargas: tramos [{id, fecha, fletero, destinos[], embarque, sinCarga}]
 // recepciones: [{id, fecha, embarque, fletero(texto), valor, remitos}]
-// cat: {fleteros, destinos}
+// cat: {fleteros, lugares}
 // Devuelve { porCarga: {id: {estado, recepciones[], dias, via}}, sobrantes: [recepciones sin carga], hasta }
 export function cruzar(cargas, recepciones, cat, hoyStr) {
-  const destCruza = Object.fromEntries((cat.destinos || []).map(d => [d.id, d.cruza !== false]));
+  const destCruza = Object.fromEntries((cat.lugares || cat.destinos || []).map(d => [d.id, d.cruza !== false]));
   const recs = recepciones
     .filter(r => r.fecha)
     .map(r => ({ ...r, _nums: numerosEmbarque(r.embarque), _flet: fleteroDe(r.fletero, cat.fleteros || [])?.id || null }));

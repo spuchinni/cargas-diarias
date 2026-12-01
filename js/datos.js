@@ -7,6 +7,12 @@ import { id as nuevoId } from './util.js';
 const FB = 'https://www.gstatic.com/firebasejs/10.12.2/';
 export const DEMO = !FIREBASE.apiKey || new URLSearchParams(location.search).has('demo');
 
+// Los encargados entran con un usuario (ej. "juan"); en Firebase queda como juan@<DOMINIO>.
+// Quien tiene mail real entra con su mail.
+export const DOMINIO = 'gestion-cargas.ada';
+export const aMail = u => (u.includes('@') ? u : `${u}@${DOMINIO}`).trim().toLowerCase();
+export const deMail = m => String(m || '').replace('@' + DOMINIO, '');
+
 function trozos(lista, n = 400) {
   const out = [];
   for (let i = 0; i < lista.length; i += n) out.push(lista.slice(i, i + n));
@@ -16,13 +22,16 @@ const limpio = o => JSON.parse(JSON.stringify(o)); // Firestore no acepta undefi
 
 // ───────────────────────── Firebase ─────────────────────────
 async function crearFirebase() {
-  const [{ initializeApp }, A, F] = await Promise.all([
+  const [{ initializeApp, deleteApp }, A, F] = await Promise.all([
     import(FB + 'firebase-app.js'), import(FB + 'firebase-auth.js'), import(FB + 'firebase-firestore.js'),
   ]);
   const app = initializeApp(FIREBASE);
   const auth = A.getAuth(app);
+  // La sesión se cierra al cerrar la ventana.
+  await A.setPersistence(auth, A.browserSessionPersistence);
   const db = F.initializeFirestore(app, { localCache: F.persistentLocalCache({ tabManager: F.persistentMultipleTabManager() }) });
   const ref = (c, i) => F.doc(db, c, i);
+  const lista = (q, cb, err) => F.onSnapshot(q, s => cb(s.docs.map(d => ({ ...d.data(), id: d.id }))), err);
 
   return {
     alEntrar(cb) {
@@ -30,103 +39,106 @@ async function crearFirebase() {
         if (!u) return cb(null);
         let perfil = null;
         try { perfil = (await F.getDoc(ref('usuarios', u.uid))).data() || null; } catch (e) { /* sin permiso */ }
-        cb({ uid: u.uid, email: u.email, nombre: perfil?.nombre || u.email, rol: perfil?.rol || null });
+        cb({ uid: u.uid, email: u.email, nombre: perfil?.nombre || deMail(u.email), rol: perfil?.rol || null });
       });
     },
-    entrar: (mail, clave) => A.signInWithEmailAndPassword(auth, mail, clave),
+    entrar: (usuario, clave) => A.signInWithEmailAndPassword(auth, aMail(usuario), clave),
     salir: () => A.signOut(auth),
-    olvideClave: mail => A.sendPasswordResetEmail(auth, mail),
 
-    escucharCatalogos(cb) {
-      return F.onSnapshot(ref('config', 'catalogos'), s => cb(s.exists() ? s.data() : null));
-    },
+    escucharCatalogos: cb => F.onSnapshot(ref('config', 'catalogos'), s => cb(s.exists() ? s.data() : null)),
     guardarCatalogos: cat => F.setDoc(ref('config', 'catalogos'), limpio(cat)),
 
-    escucharCargas(desde, cb, err) {
-      const q = F.query(F.collection(db, 'cargas'), F.where('fecha', '>=', desde));
-      return F.onSnapshot(q, s => cb(s.docs.map(d => ({ ...d.data(), id: d.id, creada: d.data().creada?.toMillis?.() ?? d.data().creada ?? 0 }))), err);
-    },
-    async guardarCarga(c, usuario) {
-      const { id, ...datos } = c;
-      if (id) return F.updateDoc(ref('cargas', id), limpio({ ...datos, editada: Date.now(), creada: undefined }));
-      return F.addDoc(F.collection(db, 'cargas'), {
-        ...limpio(datos), creada: F.serverTimestamp(), usuario: { uid: usuario.uid, nombre: usuario.nombre },
-      });
-    },
-    borrarCarga: id => F.deleteDoc(ref('cargas', id)),
-    async importarCargas(lista) {
-      for (const t of trozos(lista)) {
-        const b = F.writeBatch(db);
-        t.forEach(c => { const { id, ...d } = c; b.set(ref('cargas', id), limpio(d)); });
-        await b.commit();
-      }
+    escucharChoferes: (cb, err) => lista(F.collection(db, 'choferes'), cb, err),
+    async guardarChofer(ch) {
+      const { id, ...d } = ch;
+      if (id) return F.setDoc(ref('choferes', id), limpio(d), { merge: true });
+      const r = await F.addDoc(F.collection(db, 'choferes'), limpio(d));
+      return r.id;
     },
 
-    escucharRecepciones(desde, cb, err) {
-      const q = F.query(F.collection(db, 'recepciones'), F.where('fecha', '>=', desde));
-      return F.onSnapshot(q, s => cb(s.docs.map(d => ({ ...d.data(), id: d.id }))), err);
+    // Viajes con algún tramo desde "desde", o todavía abiertos.
+    escucharViajes(desde, cb, err) {
+      const a = new Map(), b = new Map();
+      const junto = () => cb([...new Map([...a, ...b]).values()]);
+      const conv = d => ({ ...d.data(), id: d.id, creada: d.data().creada?.toMillis?.() ?? d.data().creada ?? 0 });
+      const u1 = F.onSnapshot(F.query(F.collection(db, 'viajes'), F.where('ultima', '>=', desde)),
+        s => { a.clear(); s.docs.forEach(d => a.set(d.id, conv(d))); junto(); }, err);
+      const u2 = F.onSnapshot(F.query(F.collection(db, 'viajes'), F.where('cerrado', '==', false)),
+        s => { b.clear(); s.docs.forEach(d => b.set(d.id, conv(d))); junto(); }, err);
+      return () => { u1(); u2(); };
     },
-    async guardarRecepciones(lista) {
-      for (const t of trozos(lista)) {
+    async guardarViaje(v, usuario) {
+      const { id, ...datos } = v;
+      if (id) return F.updateDoc(ref('viajes', id), limpio({ ...datos, creada: undefined, usuario: undefined, editado: Date.now(), editadoPor: usuario.nombre }));
+      const r = await F.addDoc(F.collection(db, 'viajes'), {
+        ...limpio(datos), creada: F.serverTimestamp(), usuario: { uid: usuario.uid, nombre: usuario.nombre },
+      });
+      return r.id;
+    },
+    borrarViaje: id => F.deleteDoc(ref('viajes', id)),
+
+    escucharRecepciones(desde, cb, err) {
+      return lista(F.query(F.collection(db, 'recepciones'), F.where('fecha', '>=', desde)), cb, err);
+    },
+    async guardarRecepciones(l) {
+      for (const t of trozos(l)) {
         const b = F.writeBatch(db);
         t.forEach(r => { const { id, ...d } = r; b.set(ref('recepciones', id), limpio({ ...d, subida: Date.now() })); });
         await b.commit();
       }
     },
 
-    escucharUsuarios(cb) {
-      return F.onSnapshot(F.collection(db, 'usuarios'), s => cb(s.docs.map(d => ({ ...d.data(), uid: d.id }))));
-    },
+    escucharUsuarios: cb => F.onSnapshot(F.collection(db, 'usuarios'), s => cb(s.docs.map(d => ({ ...d.data(), uid: d.id })))),
     // Crea el usuario con una segunda instancia de Firebase para no cerrar la sesión del administrador.
-    async crearUsuario(mail, clave, nombre, rol) {
+    async crearUsuario(usuario, clave, nombre, rol) {
       const sec = initializeApp(FIREBASE, 'alta-' + Date.now());
       const a2 = A.getAuth(sec);
       try {
-        const { user } = await A.createUserWithEmailAndPassword(a2, mail, clave);
-        await F.setDoc(ref('usuarios', user.uid), { nombre, rol, email: mail });
+        const { user } = await A.createUserWithEmailAndPassword(a2, aMail(usuario), clave);
+        await F.setDoc(ref('usuarios', user.uid), { nombre, rol, email: aMail(usuario) });
         await A.signOut(a2);
-      } finally {
-        const { deleteApp } = await import(FB + 'firebase-app.js');
-        deleteApp(sec);
-      }
+      } finally { deleteApp(sec); }
     },
-    guardarUsuario: (u) => F.setDoc(ref('usuarios', u.uid), { nombre: u.nombre, rol: u.rol, email: u.email || '' }),
   };
 }
 
 // ───────────────────────── Demostración ─────────────────────────
 function crearDemo() {
-  const CLAVE = 'cargas_demo_v1';
+  const CLAVE = 'cargas_demo_v2';
   const rol = new URLSearchParams(location.search).get('rol') === 'encargado' ? 'encargado' : 'admin';
-  const yo = { uid: 'demo-' + rol, email: 'demo@ejemplo', nombre: rol === 'admin' ? 'Administrador (demo)' : 'Encargado (demo)', rol };
+  const yo = { uid: 'demo-' + rol, email: 'demo', nombre: rol === 'admin' ? 'Administrador (demo)' : 'Encargado (demo)', rol };
   let st;
   try { st = JSON.parse(localStorage.getItem(CLAVE)); } catch (e) { st = null; }
-  st = st || { catalogos: SEMILLA, cargas: {}, recepciones: {}, usuarios: { [yo.uid]: yo } };
+  st = st || { catalogos: SEMILLA, viajes: {}, choferes: {}, recepciones: {}, usuarios: { [yo.uid]: yo } };
+  let dentro = sessionStorage.getItem('demo_dentro') === '1';
+  let alCambiar = () => {};
   const subs = new Set();
   const guardar = () => {
-    try { localStorage.setItem(CLAVE, JSON.stringify(st)); } catch (e) { /* sin espacio o bloqueado */ }
+    try { localStorage.setItem(CLAVE, JSON.stringify(st)); } catch (e) { /* sin espacio */ }
     subs.forEach(f => f());
   };
   const escuchar = f => { subs.add(f); f(); return () => subs.delete(f); };
 
   return {
-    alEntrar(cb) { setTimeout(() => cb(yo)); return () => {}; },
-    entrar: async () => {}, salir: async () => { localStorage.removeItem(CLAVE); location.reload(); }, olvideClave: async () => {},
+    alEntrar(cb) { alCambiar = cb; setTimeout(() => cb(dentro ? yo : null)); return () => {}; },
+    entrar: async () => { dentro = true; sessionStorage.setItem('demo_dentro', '1'); alCambiar(yo); },
+    salir: async () => { dentro = false; sessionStorage.removeItem('demo_dentro'); alCambiar(null); },
     escucharCatalogos: cb => escuchar(() => cb(st.catalogos)),
     guardarCatalogos: async c => { st.catalogos = limpio(c); guardar(); },
-    escucharCargas: (desde, cb) => escuchar(() => cb(Object.values(st.cargas).filter(c => c.fecha >= desde))),
-    guardarCarga: async (c, u) => {
-      if (c.id) st.cargas[c.id] = { ...st.cargas[c.id], ...limpio(c), editada: Date.now() };
-      else { const i = nuevoId(); st.cargas[i] = { ...limpio(c), id: i, creada: Date.now(), usuario: { uid: u.uid, nombre: u.nombre } }; }
-      guardar();
+    escucharChoferes: cb => escuchar(() => cb(Object.values(st.choferes))),
+    guardarChofer: async ch => { const i = ch.id || nuevoId(); st.choferes[i] = { ...limpio(ch), id: i }; guardar(); return i; },
+    escucharViajes: (desde, cb) => escuchar(() => cb(Object.values(st.viajes).filter(v => v.ultima >= desde || v.cerrado === false))),
+    guardarViaje: async (v, u) => {
+      if (v.id) { st.viajes[v.id] = { ...st.viajes[v.id], ...limpio(v), editado: Date.now(), editadoPor: u.nombre }; guardar(); return v.id; }
+      const i = nuevoId();
+      st.viajes[i] = { ...limpio(v), id: i, creada: Date.now(), usuario: { uid: u.uid, nombre: u.nombre } };
+      guardar(); return i;
     },
-    borrarCarga: async i => { delete st.cargas[i]; guardar(); },
-    importarCargas: async l => { l.forEach(c => { st.cargas[c.id] = limpio(c); }); guardar(); },
+    borrarViaje: async i => { delete st.viajes[i]; guardar(); },
     escucharRecepciones: (desde, cb) => escuchar(() => cb(Object.values(st.recepciones).filter(r => r.fecha >= desde))),
     guardarRecepciones: async l => { l.forEach(r => { st.recepciones[r.id] = { ...limpio(r), subida: Date.now() }; }); guardar(); },
     escucharUsuarios: cb => escuchar(() => cb(Object.values(st.usuarios))),
-    crearUsuario: async (email, _c, nombre, rol) => { const i = nuevoId(); st.usuarios[i] = { uid: i, email, nombre, rol }; guardar(); },
-    guardarUsuario: async u => { st.usuarios[u.uid] = u; guardar(); },
+    crearUsuario: async (usuario, _c, nombre, rol) => { const i = nuevoId(); st.usuarios[i] = { uid: i, email: aMail(usuario), nombre, rol }; guardar(); },
   };
 }
 
