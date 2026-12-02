@@ -57,7 +57,7 @@ const BASE = 'http://app.local/?demo';
   await p.click(`${T} [data-campo=origenes] .otro-lugar`);
   await recurso(`${T} [data-campo=origenes] .conboton >> nth=1 >> .mas-lugar`, 'Pompeya', 'bsas', false);
   await p.selectOption(`${T} [data-campo=destinos] select`, 'adactes');
-  await p.click(`${T} .masdatos summary`); await p.fill(`${T} [name=embarque]`, '6100005530');
+  await p.fill(`${T} [name=embarque]`, '6100005530');
   await foto('4-sigue-viaje');
   await guardar();
 
@@ -101,6 +101,17 @@ const BASE = 'http://app.local/?demo';
   await foto('6d-entregado-dlg', false);
   await p.click('#fEntrega .primario'); await p.waitForTimeout(400);
   console.log('Entregado:', await p.textContent('#aviso'), '|', (await p.textContent('tbody tr:first-child td[data-t=Visado]')).replace(/\s+/g, ' '));
+  // Editar el viaje no borra la entrega, y la fecha de entrega se puede cambiar
+  await p.click('tbody tr:first-child >> text=Ver / editar'); await p.waitForSelector('#fViaje');
+  console.log('Fecha de entrega en el formulario:', await p.inputValue(`${T} [name=entrega]`));
+  await foto('6e-editar-entregado', false);
+  await p.fill(`${T} [name=aclaracion]`, 'cambio de prueba'); await p.click('#fViaje .primario'); await p.waitForSelector('.kpis');
+  await p.goto(BASE + '#viajes'); await p.waitForSelector('tbody');
+  console.log('Después de editar:', (await p.textContent('tbody tr:first-child td[data-t=Visado]')).replace(/\s+/g, ' '));
+  await p.click('tbody tr:first-child >> text=Ver / editar'); await p.waitForSelector('#fViaje');
+  await p.fill(`${T} [name=entrega]`, '2026-12-01'); await p.click('#fViaje .primario'); await p.waitForSelector('.kpis');
+  await p.goto(BASE + '#viajes'); await p.waitForSelector('tbody');
+  console.log('Fecha cambiada:', (await p.textContent('tbody tr:first-child td[data-t=Visado]')).replace(/\s+/g, ' '));
   await p.goto(BASE + '#inicio'); await p.waitForSelector('.kpis');
 
   // HR

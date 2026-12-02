@@ -190,7 +190,7 @@ function marcarEntregado(v, t) {
     <p class="info">Cargó el ${fechaAr(t.fecha)} en ${h(lugares(t.origenes))}.</p>
     <div class="fila2">
       <label>Fecha de entrega <input type="date" name="fecha" value="${hoy()}" min="${t.fecha}" max="${hoy()}" required></label>
-      <label>Aclaración <small>(remito, quién recibió…)</small><input name="nota" autocomplete="off"></label>
+      <label>Observación <small>(remito, quién recibió…)</small><input name="nota" autocomplete="off"></label>
     </div>
     <div class="botones"><button class="primario" value="ok">Sí, entregado</button><button class="boton" value="no" formnovalidate>Cancelar</button></div>
   </form>`;
@@ -447,12 +447,12 @@ function htmlTramo(t, n, total, tipo) {
       <div class="campo"><span class="etq">Origen <small>(dónde carga)</small></span>${campoLugares('origenes', t.origenes || [])}</div>
       <div class="campo"><span class="etq">Destino</span>${campoLugares('destinos', t.destinos || [])}</div>
     </div>
-    <details class="masdatos" ${t.embarque || t.aclaracion ? 'open' : ''}><summary>N° de embarque / HM y aclaración</summary>
-      <div class="fila2">
-        <label>N° de embarque / HM <small>(si lo tienes)</small><input name="embarque" value="${h(t.embarque || '')}" placeholder="ej. 5530"></label>
-        <label>Aclaración <input name="aclaracion" value="${h(t.aclaracion || '')}" placeholder="pallets, posiciones, compartido…"></label>
-      </div>
-    </details>
+    <div class="fila-extra ${t.entrega?.fecha || esDirecto(t) ? 'con-entrega' : ''}">
+      <label>N° de embarque / HM <small>(si lo tienes)</small><input name="embarque" value="${h(t.embarque || '')}" placeholder="ej. 5530"></label>
+      <label>Observación <input name="aclaracion" value="${h(t.aclaracion || '')}" placeholder="pallets, posiciones, compartido…"></label>
+      ${t.entrega?.fecha || esDirecto(t) ? `<label>📦 Fecha de entrega <small>(vacía = sin entregar)</small>
+        <input type="date" name="entrega" value="${h(t.entrega?.fecha || '')}" min="${h(t.fecha)}" max="${hoy()}"></label>` : ''}
+    </div>
   </details>`;
 }
 
@@ -491,11 +491,20 @@ function pantallaViaje() {
     const c = box.querySelector(`[data-campo=${campo}]`);
     return [...new Set([...c.querySelectorAll('select')].map(s => s.value).filter(Boolean))];
   };
-  const leerTramos = () => [...f.querySelectorAll('.tramo')].map(box => ({
-    id: box.dataset.tid, fecha: box.querySelector('[name=fecha]').value,
-    origenes: leerCampo(box, 'origenes'), destinos: leerCampo(box, 'destinos'),
-    embarque: box.querySelector('[name=embarque]').value.trim(), aclaracion: box.querySelector('[name=aclaracion]').value.trim(),
-  }));
+  // Entregas ya marcadas: al editar se conservan (con su observación y quién la marcó); la fecha se puede cambiar.
+  const entregas = Object.fromEntries(v.tramos.filter(t => t.entrega?.fecha).map(t => [t.id, t.entrega]));
+  const leerTramos = () => [...f.querySelectorAll('.tramo')].map(box => {
+    const id = box.dataset.tid, fe = box.querySelector('[name=entrega]')?.value;
+    const t = {
+      id, fecha: box.querySelector('[name=fecha]').value,
+      origenes: leerCampo(box, 'origenes'), destinos: leerCampo(box, 'destinos'),
+      embarque: box.querySelector('[name=embarque]').value.trim(), aclaracion: box.querySelector('[name=aclaracion]').value.trim(),
+    };
+    if (fe) t.entrega = { ...(entregas[id] || { por: S.yo.nombre }), fecha: fe };
+    else if (fe === undefined && entregas[id]) t.entrega = entregas[id];
+    if (t.entrega) entregas[id] = t.entrega;
+    return t;
+  });
   const dibujarTramos = l => {
     $('#tramos').innerHTML = l.map((t, n) => htmlTramo(t, n, l.length, tipo())).join('');
     if (l.length > 1) [...f.querySelectorAll('.tramo')].at(-1)?.scrollIntoView({ block: 'start' });
@@ -644,7 +653,7 @@ function pantallaViajes() {
         .map(([k, e]) => `<button class="chip ${F.estado === k ? 'si' : ''}" data-e="${k}">${e.ico} ${e.txt} <b>${cuenta[k]}</b></button>`).join('')}
     </div>
     <p class="info">Un renglón por tramo. Visado = recibido en ADA en ${LIMITE_HS} hs o menos (solo tramos que van a ADA o directo a cliente).</p>
-    ${lista.length ? `<div class="tabla"><table><thead><tr><th>Fecha</th><th>Tipo</th><th>Transporte / chofer</th><th>Origen</th><th>Destino</th><th>Embarque</th><th>Aclaración</th><th>Visado</th><th>Cargó</th><th></th></tr></thead><tbody>
+    ${lista.length ? `<div class="tabla"><table><thead><tr><th>Fecha</th><th>Tipo</th><th>Transporte / chofer</th><th>Origen</th><th>Destino</th><th>Embarque</th><th>Observación</th><th>Visado</th><th>Cargó</th><th></th></tr></thead><tbody>
       ${lista.map(x => `<tr>
         <td data-t="Fecha">${fechaAr(x.fecha)}</td>
         <td data-t="Tipo"><span class="tag t-${x.viaje.tipo}">${h(TIPOS[x.viaje.tipo]?.corto || '')}</span>${x.viaje.tramos.length > 1 ? ` <small>tramo ${x.n + 1}/${x.viaje.tramos.length}</small>` : ''}</td>
@@ -652,7 +661,7 @@ function pantallaViajes() {
         <td data-t="Origen">${h(lugares(x.tramo.origenes))}</td>
         <td data-t="Destino">${h(lugares(x.tramo.destinos))}</td>
         <td data-t="Embarque">${h(x.embarque)}</td>
-        <td data-t="Aclaración" class="acl">${h(x.tramo.aclaracion)}</td>
+        <td data-t="Observación" class="acl">${h(x.tramo.aclaracion)}</td>
         <td data-t="Visado">${celdaEstado(x.id)}</td>
         <td data-t="Cargó">${h(x.viaje.usuario?.nombre)}</td>
         <td class="acciones">${puedeEntregar(x.viaje, x.tramo) ? botonEntregar(x.viaje, x.tramo) + '<br>' : ''}<a class="link" href="#viaje?id=${encodeURIComponent(x.viaje.id)}">Ver / editar</a></td>
@@ -678,7 +687,7 @@ function exportar(lista) {
     return {
       FECHA: fecha(x.fecha), TIPO: TIPOS[x.viaje.tipo]?.corto || '', TRANSPORTE: fletero(x.fletero), CHOFER: chofer(x.viaje.chofer),
       TRAMO: `${x.n + 1}/${x.viaje.tramos.length}`, ORIGEN: lugares(x.tramo.origenes), DESTINO: lugares(x.tramo.destinos),
-      'N° EMBARQUE': x.embarque || '', ACLARACION: x.tramo.aclaracion || '', VISADO: ESTADOS[p.estado]?.txt || '',
+      'N° EMBARQUE': x.embarque || '', OBSERVACION: x.tramo.aclaracion || '', VISADO: ESTADOS[p.estado]?.txt || '',
       'HR RECIBIDA': (p.recepciones || []).map(r => r.embarque).join(' / '),
       'FECHA RECEP.': p.entrega ? fecha(p.entrega.fecha) : p.recepciones?.length ? fecha(p.recepciones[0].fecha) : '',
       'DÍAS': p.entrega || p.recepciones?.length ? p.dias : '', 'CARGÓ': x.viaje.usuario?.nombre || '',
