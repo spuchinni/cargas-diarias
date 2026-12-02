@@ -319,13 +319,13 @@ function pantallaInicio() {
   const orden = (a, b) => EST_VIAJE[estadoViaje(a)].orden - EST_VIAJE[estadoViaje(b)].orden || a.ultima.localeCompare(b.ultima);
   const hace7 = sumarDias(hoy(), -7);
   const grupos = {
-    faltan: { ico: '⏳', txt: 'Faltan llegar', sub: 'a ADA', vacio: 'Nada pendiente de llegar. 👍',
+    faltan: { ico: '⏳', txt: 'Pendientes', sub: 'por recibir en ADA', vacio: 'Nada pendiente. 👍',
       l: abiertos.filter(v => ['pendiente', 'demorado', 'sinrecepcion', 'sindatos'].includes(estadoViaje(v))).sort(orden) },
     ruta: { ico: '🛣️', txt: 'En ruta', sub: 'sin carga de vuelta', vacio: 'Ningún viaje en ruta.',
       l: abiertos.filter(v => estadoViaje(v) === 'enruta').sort(orden) },
     ayer: { ico: '📅', txt: 'Ayer', sub: fechaAr(ayer()), vacio: 'Ayer no se registró nada.',
       l: S.viajes.filter(v => (v.tramos || []).some(t => t.fecha === ayer())).sort(orden) },
-    visados: { ico: '✅', txt: 'Llegaron', sub: 'o entregados · 7 días', vacio: 'Todavía nada visado esta semana.',
+    visados: { ico: '✅', txt: 'Cerrados', sub: 'últimos 7 días', vacio: 'Todavía no se cerró ningún viaje esta semana.',
       l: S.viajes.filter(v => ['visado', 'demora', 'entregado'].includes(estadoViaje(v)) && v.ultima >= hace7).sort((a, b) => b.ultima.localeCompare(a.ultima)) },
   };
   const demorados = grupos.faltan.l.filter(v => ['demorado', 'sinrecepcion'].includes(estadoViaje(v))).length;
