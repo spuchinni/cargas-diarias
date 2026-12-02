@@ -65,7 +65,7 @@ const EST_VIAJE = {
 
 // ───────────── agregar un recurso nuevo (con advertencia) ─────────────
 // tipo: 'fleteros' | 'lugares' | 'choferes'. Devuelve el id nuevo (o el existente si ya estaba).
-const QUE = { fleteros: 'un fletero', lugares: 'un lugar', choferes: 'un chofer' };
+const QUE = { fleteros: 'un transporte', lugares: 'un lugar', choferes: 'un chofer' };
 function agregarRecurso(tipo, extra = {}) {
   return new Promise(ok => {
     const d = $('#dlg');
@@ -295,7 +295,7 @@ function tarjetaViaje(v) {
   return `<article class="vcard b-${e}" tabindex="0">
     <div class="vc-top">
       <span class="avatar t-${v.tipo}">${h(iniciales(fletero(v.fletero)))}</span>
-      <div class="vc-quien"><b>${h(fletero(v.fletero) || 'Sin fletero')}</b>
+      <div class="vc-quien"><b>${h(fletero(v.fletero) || 'Sin transporte')}</b>
         <small>${h(TIPOS[v.tipo]?.corto || '')}${v.chofer ? ' · ' + h(chofer(v.chofer)) : ''}</small></div>
       <span class="estado e-${e}">${E.ico} ${E.txt}</span>
     </div>
@@ -457,7 +457,7 @@ function pantallaViaje() {
       ${Object.entries(TIPOS).map(([k, t]) => `<label><input type="radio" name="tipo" value="${k}" ${v.tipo === k ? 'checked' : ''}> ${t.nombre}</label>`).join('')}
     </div>
     <div class="fila2">
-      <div class="campo"><span class="etq">Fletero</span><div class="conboton"><select name="fletero" aria-label="Fletero"></select><button type="button" class="boton" id="nuevoFletero" title="Agregar fletero">＋</button></div></div>
+      <div class="campo"><span class="etq">Transporte</span><div class="conboton"><select name="fletero" aria-label="Transporte"></select><button type="button" class="boton" id="nuevoFletero" title="Agregar transporte">＋</button></div></div>
       <div class="campo"><span class="etq">Chofer</span><div class="conboton"><select name="chofer" aria-label="Chofer"></select><button type="button" class="boton" id="nuevoChofer" title="Agregar chofer">＋</button></div></div>
     </div>
     <div id="tramos"></div>
@@ -492,7 +492,7 @@ function pantallaViaje() {
   };
   const dibujarChoferes = elegido => {
     const l = visibles(S.choferes.filter(c => c.fletero === f.fletero.value));
-    f.chofer.innerHTML = `<option value="">${f.fletero.value ? (l.length ? 'Elegir…' : 'Sin choferes: agrega con ＋') : 'Primero el fletero'}</option>` +
+    f.chofer.innerHTML = `<option value="">${f.fletero.value ? (l.length ? 'Elegir…' : 'Sin choferes: agrega con ＋') : 'Primero el transporte'}</option>` +
       l.map(c => `<option value="${h(c.id)}" ${c.id === elegido ? 'selected' : ''}>${h(c.nombre)}</option>`).join('');
   };
   dibujarTramos(v.tramos);
@@ -505,7 +505,7 @@ function pantallaViaje() {
     if (i) { dibujarFleteros(i); dibujarChoferes(''); }
   };
   $('#nuevoChofer').onclick = async () => {
-    if (!f.fletero.value) return aviso('Elige primero el fletero.', true);
+    if (!f.fletero.value) return aviso('Elige primero el transporte.', true);
     const i = await agregarRecurso('choferes', { fletero: f.fletero.value });
     if (i) dibujarChoferes(i);
   };
@@ -556,7 +556,7 @@ function pantallaViaje() {
 
   f.onsubmit = async e => {
     e.preventDefault();
-    if (!f.fletero.value) return aviso('Elige el fletero (o agrégalo con ＋).', true);
+    if (!f.fletero.value) return aviso('Elige el transporte (o agrégalo con ＋).', true);
     const tramos = leerTramos();
     const mal = tramos.findIndex(t => !t.origenes.length || !t.destinos.length || !t.fecha);
     if (mal >= 0) { f.querySelectorAll('.tramo')[mal].open = true; return aviso(`Tramo ${mal + 1}: falta la fecha, el origen o el destino.`, true); }
@@ -596,9 +596,9 @@ function celdaEstado(id) {
   if (p.recepciones?.length) {
     det = p.recepciones.map(r => `HR ${h(r.embarque)} · ${fechaAr(r.fecha)}`).join('<br>') +
       (p.dias > 0 ? ` · ${p.dias} día${p.dias > 1 ? 's' : ''}` : '') +
-      (p.via === 'fletero' ? ' <span class="nota" title="Cruzado por fletero y fecha (sin N° de embarque)">≈</span>' : '') +
+      (p.via === 'fletero' ? ' <span class="nota" title="Cruzado por transporte y fecha (sin N° de embarque)">≈</span>' : '') +
       (p.via === 'manual' ? `<br><span class="nota">Cerrado a mano${p.por ? ' por ' + h(p.por) : ''}</span>` : '') +
-      (p.otroFletero ? '<br><span class="alerta">La HR dice otro fletero</span>' : '');
+      (p.otroFletero ? '<br><span class="alerta">La HR dice otro transporte</span>' : '');
   } else if (['demorado', 'sinrecepcion'].includes(p.estado)) det = `${p.dias} días sin recepción`;
   if (p.entrega) det = `El ${fechaAr(p.entrega.fecha)}${p.dias > 0 ? ` · ${p.dias} día${p.dias > 1 ? 's' : ''}` : ''}` +
     (p.entrega.nota ? `<br>${h(p.entrega.nota)}` : '') + (p.entrega.por ? `<br><span class="nota">por ${h(p.entrega.por)}</span>` : '');
@@ -618,7 +618,7 @@ function pantallaViajes() {
       <label>Desde <input type="date" name="desde" value="${h(F.desde)}"></label>
       <label>Hasta <input type="date" name="hasta" value="${h(F.hasta)}"></label>
       <label>Tipo <select name="tipo"><option value="">Todos</option>${Object.entries(TIPOS).map(([k, t]) => `<option value="${k}" ${F.tipo === k ? 'selected' : ''}>${t.nombre}</option>`).join('')}</select></label>
-      <label>Fletero <select name="fletero"><option value="">Todos</option>
+      <label>Transporte <select name="fletero"><option value="">Todos</option>
         ${visibles(S.fleteros).map(f => `<option value="${h(f.id)}" ${F.fletero === f.id ? 'selected' : ''}>${h(f.nombre)}</option>`).join('')}</select></label>
       <label>Buscar <input type="search" name="texto" value="${h(F.texto)}" placeholder="embarque, chofer, lugar…"></label>
     </form>
@@ -628,11 +628,11 @@ function pantallaViajes() {
         .map(([k, e]) => `<button class="chip ${F.estado === k ? 'si' : ''}" data-e="${k}">${e.ico} ${e.txt} <b>${cuenta[k]}</b></button>`).join('')}
     </div>
     <p class="info">Un renglón por tramo. Visado = recibido en ADA en ${LIMITE_HS} hs o menos (solo tramos que van a ADA o directo a cliente).</p>
-    ${lista.length ? `<div class="tabla"><table><thead><tr><th>Fecha</th><th>Tipo</th><th>Fletero / chofer</th><th>Origen</th><th>Destino</th><th>Embarque</th><th>Aclaración</th><th>Visado</th><th>Cargó</th><th></th></tr></thead><tbody>
+    ${lista.length ? `<div class="tabla"><table><thead><tr><th>Fecha</th><th>Tipo</th><th>Transporte / chofer</th><th>Origen</th><th>Destino</th><th>Embarque</th><th>Aclaración</th><th>Visado</th><th>Cargó</th><th></th></tr></thead><tbody>
       ${lista.map(x => `<tr>
         <td data-t="Fecha">${fechaAr(x.fecha)}</td>
         <td data-t="Tipo"><span class="tag t-${x.viaje.tipo}">${h(TIPOS[x.viaje.tipo]?.corto || '')}</span>${x.viaje.tramos.length > 1 ? ` <small>tramo ${x.n + 1}/${x.viaje.tramos.length}</small>` : ''}</td>
-        <td data-t="Fletero"><b>${h(fletero(x.fletero))}</b>${x.viaje.chofer ? `<small class="det">${h(chofer(x.viaje.chofer))}</small>` : ''}</td>
+        <td data-t="Transporte"><b>${h(fletero(x.fletero))}</b>${x.viaje.chofer ? `<small class="det">${h(chofer(x.viaje.chofer))}</small>` : ''}</td>
         <td data-t="Origen">${h(lugares(x.tramo.origenes))}</td>
         <td data-t="Destino">${h(lugares(x.tramo.destinos))}</td>
         <td data-t="Embarque">${h(x.embarque)}</td>
@@ -660,7 +660,7 @@ function exportar(lista) {
   const filas = [...lista].reverse().map(x => {
     const p = S.cruce.porCarga[x.id] || {};
     return {
-      FECHA: fecha(x.fecha), TIPO: TIPOS[x.viaje.tipo]?.corto || '', FLETERO: fletero(x.fletero), CHOFER: chofer(x.viaje.chofer),
+      FECHA: fecha(x.fecha), TIPO: TIPOS[x.viaje.tipo]?.corto || '', TRANSPORTE: fletero(x.fletero), CHOFER: chofer(x.viaje.chofer),
       TRAMO: `${x.n + 1}/${x.viaje.tramos.length}`, ORIGEN: lugares(x.tramo.origenes), DESTINO: lugares(x.tramo.destinos),
       'N° EMBARQUE': x.embarque || '', ACLARACION: x.tramo.aclaracion || '', VISADO: ESTADOS[p.estado]?.txt || '',
       'HR RECIBIDA': (p.recepciones || []).map(r => r.embarque).join(' / '),
@@ -672,7 +672,7 @@ function exportar(lista) {
   ws['!cols'] = [12, 8, 20, 20, 6, 30, 30, 14, 36, 18, 16, 12, 6, 14].map(w => ({ wch: w }));
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, 'Viajes');
-  const sob = S.cruce.sobrantes.map(r => ({ 'FECHA RECEP.': fecha(r.fecha), 'N° EMBARQUE': r.embarque, FLETERO: r.fletero, VALOR: r.valor, REMITOS: r.remitos }));
+  const sob = S.cruce.sobrantes.map(r => ({ 'FECHA RECEP.': fecha(r.fecha), 'N° EMBARQUE': r.embarque, TRANSPORTE: r.fletero, VALOR: r.valor, REMITOS: r.remitos }));
   if (sob.length) XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(sob, { cellDates: true, dateNF: 'dd/mm/yyyy' }), 'HR sin viaje');
   XLSX.writeFile(wb, `VIAJES_${hoy()}.xlsx`);
 }
@@ -701,7 +701,7 @@ function pantallaHR() {
     <p class="info">${S.cruce.hasta ? `Recepciones cargadas: <b>${S.recs.length}</b>, la última del <b>${fechaAr(S.cruce.hasta)}</b>.` : 'Todavía no hay recepciones cargadas.'}</p>
   </section>
   <details class="tarjeta" ${sob.length ? 'open' : ''}><summary><h2>⚠️ HR recibidas sin viaje registrado (${sob.length})</h2></summary>
-    <p class="info">Llegaron a ADA pero nadie las registró (o se registraron con otro fletero o fecha).
+    <p class="info">Llegaron a ADA pero nadie las registró (o se registraron con otro transporte o fecha).
       Las anteriores al primer viaje cargado en la app también aparecen acá.</p>
     ${sob.length ? tablaRecs(sob) : '<p class="vacio">Ninguna. Todo lo recibido tiene su viaje. 👍</p>'}
   </details>
@@ -724,8 +724,8 @@ function pantallaHR() {
 }
 
 function tablaRecs(l) {
-  return `<div class="tabla"><table><thead><tr><th>Fecha recep.</th><th>N° embarque</th><th>Fletero</th><th>Valor</th><th>Remitos</th></tr></thead><tbody>` +
-    l.map(r => `<tr><td data-t="Fecha">${fechaAr(r.fecha)}</td><td data-t="Embarque">${h(r.embarque)}</td><td data-t="Fletero">${h(r.fletero)}</td>
+  return `<div class="tabla"><table><thead><tr><th>Fecha recep.</th><th>N° embarque</th><th>Transporte</th><th>Valor</th><th>Remitos</th></tr></thead><tbody>` +
+    l.map(r => `<tr><td data-t="Fecha">${fechaAr(r.fecha)}</td><td data-t="Embarque">${h(r.embarque)}</td><td data-t="Transporte">${h(r.fletero)}</td>
       <td data-t="Valor" class="num">${plata(r.valor)}</td><td data-t="Remitos" class="num">${h(r.remitos ?? '')}</td></tr>`).join('') + '</tbody></table></div>';
 }
 
@@ -749,11 +749,11 @@ function pantallaResumen() {
   const filas = Object.entries(porFl).sort((a, b) => b[1].total - a[1].total);
   $('#app').innerHTML = `
   <section class="tarjeta">
-    <h2>Viajes por fletero</h2>
+    <h2>Viajes por transporte</h2>
     <p class="info">Viajes por mes de salida; las columnas de visado cuentan tramos que llegan a ADA o a cliente.</p>
-    ${filas.length ? `<div class="tabla"><table class="resumen"><thead><tr><th>Fletero</th>${ms.map(m => `<th class="num">${mes(m)}</th>`).join('')}
+    ${filas.length ? `<div class="tabla"><table class="resumen"><thead><tr><th>Transporte</th>${ms.map(m => `<th class="num">${mes(m)}</th>`).join('')}
       <th class="num">Total</th><th class="num">✅ en 24 hs</th><th class="num">🟠 con demora</th><th class="num">⚠️❌ sin recep.</th></tr></thead><tbody>
-      ${filas.map(([k, v]) => `<tr><td><b>${h(fletero(k) || 'Sin fletero')}</b></td>${ms.map(m => `<td class="num">${v.meses[m] || ''}</td>`).join('')}
+      ${filas.map(([k, v]) => `<tr><td><b>${h(fletero(k) || 'Sin transporte')}</b></td>${ms.map(m => `<td class="num">${v.meses[m] || ''}</td>`).join('')}
         <td class="num"><b>${v.total}</b></td><td class="num">${v.visado || ''}</td><td class="num">${v.demora || ''}</td><td class="num">${v.falta ? `<span class="alerta">${v.falta}</span>` : ''}</td></tr>`).join('')}
       <tr class="total"><td>Total</td>${ms.map(m => `<td class="num">${meses[m]}</td>`).join('')}<td class="num">${filas.reduce((s, [, v]) => s + v.total, 0)}</td><td></td><td></td><td></td></tr>
     </tbody></table></div>` : '<p class="vacio">Todavía no hay viajes.</p>'}
@@ -777,10 +777,10 @@ function pantallaCatalogos() {
   <div class="titulo"><h1>Catálogos</h1></div>
   <p class="info">Los cambios se guardan solos. Para sacar algo de las listas márcalo como <b>oculto</b>
     (no se borra porque lo pueden usar viajes viejos). "Usos" = en cuántos viajes aparece.</p>
-  <details class="tarjeta" open><summary><h2>🚚 Fleteros (${n(fl)})</h2></summary>
+  <details class="tarjeta" open><summary><h2>🚚 Transportes (${n(fl)})</h2></summary>
     <div class="tabla"><table class="editable" data-col="fleteros"><thead><tr><th>Nombre</th><th>Otros nombres (como aparece en la planilla de HR), separados por coma</th><th>Usos</th><th>Oculto</th></tr></thead><tbody>
     ${fl.map(x => `<tr data-id="${h(x.id)}"><td><input data-c="nombre" value="${h(x.nombre)}"></td><td><input data-c="alias" value="${h((x.alias || []).join(', '))}"></td>${uso(x)}${ocultoTd(x)}</tr>`).join('') || '<tr><td colspan="4" class="vacio">Vacío. Se agregan desde el viaje o con el botón.</td></tr>'}
-    </tbody></table></div><button class="boton agregar" data-col="fleteros">+ Agregar fletero</button></details>
+    </tbody></table></div><button class="boton agregar" data-col="fleteros">+ Agregar transporte</button></details>
   <details class="tarjeta"><summary><h2>📍 Lugares (${n(lu)} + 2 fijos)</h2></summary>
     <p class="info">Fijos: <b>REPARTO ADA</b> y <b>ADA CTES</b>.</p>
     <div class="tabla"><table class="editable" data-col="lugares"><thead><tr><th>Nombre</th><th>Zona</th><th>Usos</th><th>Oculto</th></tr></thead><tbody>
@@ -789,8 +789,8 @@ function pantallaCatalogos() {
 ${uso(x)}${ocultoTd(x)}</tr>`).join('') || '<tr><td colspan="4" class="vacio">Vacío.</td></tr>'}
     </tbody></table></div><button class="boton agregar" data-col="lugares">+ Agregar lugar</button></details>
   <details class="tarjeta"><summary><h2>🧑‍✈️ Choferes (${n(ch)})</h2></summary>
-    <p class="info">Los choferes se agregan desde el viaje (＋ al lado del chofer), porque van con su fletero.</p>
-    <div class="tabla"><table class="editable" data-col="choferes"><thead><tr><th>Fletero</th><th>Nombre y apellido</th><th>Usos</th><th>Oculto</th></tr></thead><tbody>
+    <p class="info">Los choferes se agregan desde el viaje (＋ al lado del chofer), porque van con su transporte.</p>
+    <div class="tabla"><table class="editable" data-col="choferes"><thead><tr><th>Transporte</th><th>Nombre y apellido</th><th>Usos</th><th>Oculto</th></tr></thead><tbody>
     ${ch.map(x => `<tr data-id="${h(x.id)}"><td>${h(fletero(x.fletero))}</td><td><input data-c="nombre" value="${h(x.nombre)}"></td>${uso(x)}${ocultoTd(x)}</tr>`).join('') || '<tr><td colspan="4" class="vacio">Vacío.</td></tr>'}
     </tbody></table></div></details>
   <details class="tarjeta"><summary><h2>👤 Usuarios</h2></summary>
