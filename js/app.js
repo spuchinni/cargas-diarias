@@ -51,12 +51,14 @@ const estadoTramo = (v, t) => S.cruce.porCarga[claveTramo(v, t)] || {};
 // El viaje termina solo cuando llega a base (ADA CTES): con "Cerrar viaje" o porque la planilla de HR lo visó.
 // Una entrega directa a cliente no lo cierra: el camión sigue y se le pueden agregar tramos.
 const vaABase = t => (t?.destinos || []).includes('adactes');
+// Las 24 hs para volver a base se cuentan desde la entrega al cliente si la hubo; si no, desde la carga.
+const desdeCuando = t => (t?.entrega?.fecha > t?.fecha ? t.entrega.fecha : t?.fecha);
 function estadoViaje(v) {
   const t = v.tramos?.at(-1);
   if (!t) return 'enruta';
   const e = estadoTramo(v, t).estado;
   if (v.cerrado) {
-    if (v.recepcion?.fecha) return dias(t.fecha, v.recepcion.fecha) * 24 <= LIMITE_HS ? 'visado' : 'demora';
+    if (v.recepcion?.fecha) return dias(desdeCuando(t), v.recepcion.fecha) * 24 <= LIMITE_HS ? 'visado' : 'demora';
     return ['visado', 'demora'].includes(e) ? e : 'terminado';
   }
   // Abierto: "pendiente de recibir" solo si el último tramo viene a base; si no, está en ruta.
@@ -162,7 +164,7 @@ function recepcionesManuales() {
     if (!r?.fecha || !t) continue;
     const k = claveTramo(v, t), p = S.cruce.porCarga[k];
     if (p && ['visado', 'demora'].includes(p.estado)) continue;
-    const d = Math.max(0, dias(t.fecha, r.fecha));
+    const d = Math.max(0, dias(desdeCuando(t), r.fecha));
     S.cruce.porCarga[k] = { estado: d * 24 <= LIMITE_HS ? 'visado' : 'demora', dias: d, via: 'manual',
       recepciones: [{ embarque: r.hr || 's/n', fecha: r.fecha }], por: r.por };
   }
@@ -396,7 +398,8 @@ function cerrarViaje(v) {
   d.innerHTML = `<form method="dialog" id="fCerrar">
     <h2>✅ Cerrar viaje</h2>
     <p>Confirma que <b>${h(fletero(v.fletero))}</b> llegó y se <b>recibió en ADA</b>. Queda visado.</p>
-    <p class="info">Último tramo: ${fechaAr(t.fecha)} · ${h(lugares(t.origenes))} → ${h(lugares(t.destinos))}</p>
+    <p class="info">Último tramo: ${fechaAr(t.fecha)} · ${h(lugares(t.origenes))} → ${h(lugares(t.destinos))}${t.entrega?.fecha ? ` · entregado el ${fechaAr(t.entrega.fecha)}` : ''}.
+      Visado si llega en ${LIMITE_HS} hs desde ${t.entrega?.fecha ? 'la entrega' : 'la carga'}.</p>
     <div class="fila2">
       <label>Fecha de recepción en ADA <input type="date" name="fecha" value="${hoy()}" min="${t.fecha}" max="${hoy()}" required></label>
       <label>N° de HR <small>(si lo tienes)</small><input name="hr" placeholder="ej. 5530"></label>
@@ -406,7 +409,7 @@ function cerrarViaje(v) {
   const f = $('#fCerrar');
   d.onclose = async () => {
     if (d.returnValue !== 'ok' || !f.fecha.value) return;
-    const dd = dias(t.fecha, f.fecha.value);
+    const dd = dias(desdeCuando(t), f.fecha.value);
     try {
       await Datos.guardarViaje({ id: v.id, cerrado: true, recepcion: { fecha: f.fecha.value, hr: f.hr.value.trim(), por: S.yo.nombre } }, S.yo);
       aviso(dd * 24 <= LIMITE_HS ? 'Viaje cerrado: visado ✔' : `Viaje cerrado: visado con demora (${dd} días).`);
