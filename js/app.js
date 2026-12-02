@@ -54,7 +54,7 @@ function estadoViaje(v) {
   if (!t) return 'enruta';
   const e = estadoTramo(v, t).estado;
   if (e === 'noaplica') return v.cerrado ? 'terminado' : 'enruta';
-  if (v.cerrado && !['visado', 'demora'].includes(e)) return 'terminado';
+  if (v.cerrado && !['visado', 'demora', 'entregado'].includes(e)) return 'terminado';
   return e;
 }
 const EST_VIAJE = {
@@ -160,6 +160,40 @@ function recepcionesManuales() {
     S.cruce.porCarga[k] = { estado: d * 24 <= LIMITE_HS ? 'visado' : 'demora', dias: d, via: 'manual',
       recepciones: [{ embarque: r.hr || 's/n', fecha: r.fecha }], por: r.por };
   }
+  // Entrega directa a cliente marcada con "📦 Entregado".
+  for (const v of S.viajes) for (const t of v.tramos || []) {
+    if (!t.entrega?.fecha) continue;
+    const k = claveTramo(v, t);
+    S.cruce.porCarga[k] = { ...(S.cruce.porCarga[k] || {}), estado: 'entregado', dias: Math.max(0, dias(t.fecha, t.entrega.fecha)), entrega: t.entrega };
+  }
+}
+
+// Tramo que va directo a un cliente y todavía no se marcó como entregado.
+const esDirecto = t => (t.destinos || []).some(d => lugar(d)?.zona === 'cli');
+const puedeEntregar = (v, t) => esDirecto(t) && !t.entrega?.fecha && !['visado', 'demora'].includes(estadoTramo(v, t).estado);
+const botonEntregar = (v, t) => `<button type="button" class="boton chico entregar" data-v="${h(v.id)}" data-t="${h(t.id)}">📦 Entregado</button>`;
+
+function marcarEntregado(v, t) {
+  if (!v || !t) return;
+  const d = $('#dlg');
+  d.innerHTML = `<form method="dialog" id="fEntrega">
+    <h2>📦 Entregado al cliente</h2>
+    <p><b>${h(fletero(v.fletero))}</b> entregó en <b>${h(lugares(t.destinos))}</b>.</p>
+    <p class="info">Cargó el ${fechaAr(t.fecha)} en ${h(lugares(t.origenes))}.</p>
+    <div class="fila2">
+      <label>Fecha de entrega <input type="date" name="fecha" value="${hoy()}" min="${t.fecha}" max="${hoy()}" required></label>
+      <label>Aclaración <small>(remito, quién recibió…)</small><input name="nota" autocomplete="off"></label>
+    </div>
+    <div class="botones"><button class="primario" value="ok">Sí, entregado</button><button class="boton" value="no" formnovalidate>Cancelar</button></div>
+  </form>`;
+  const f = $('#fEntrega');
+  d.onclose = async () => {
+    if (d.returnValue !== 'ok' || !f.fecha.value) return;
+    const tramos = v.tramos.map(x => x.id === t.id ? { ...x, entrega: { fecha: f.fecha.value, nota: f.nota.value.trim(), por: S.yo.nombre } } : x);
+    try { await Datos.guardarViaje({ id: v.id, tramos }, S.yo); aviso(`Entregado el ${fechaAr(f.fecha.value)} ✔`); }
+    catch (er) { aviso('No se pudo guardar: ' + er.message, true); }
+  };
+  d.showModal();
 }
 
 // Un viaje cuyo último tramo ya llegó a ADA queda cerrado solo.
@@ -167,7 +201,7 @@ function autoCerrar() {
   for (const v of S.viajes) {
     if (v.cerrado || cerrando.has(v.id)) continue;
     const e = estadoTramo(v, v.tramos?.at(-1) || {}).estado;
-    if (e === 'visado' || e === 'demora') {
+    if (e === 'visado' || e === 'demora' || e === 'entregado') {
       cerrando.add(v.id);
       Datos.guardarViaje({ id: v.id, cerrado: true }, S.yo).catch(() => cerrando.delete(v.id));
     }
@@ -252,7 +286,9 @@ function tarjetaViaje(v) {
     const vis = p.estado && p.estado !== 'noaplica';
     return `<li><span class="tf">${fechaAr(t.fecha).slice(0, 5)}</span>
       <span class="tr">${h(lugares(t.origenes))} → <b>${h(lugares(t.destinos))}</b>${t.embarque ? ` <span class="tag">N° ${h(t.embarque)}</span>` : ''}
-      ${t.aclaracion ? `<small class="det">${h(t.aclaracion)}</small>` : ''}</span>
+      ${t.aclaracion ? `<small class="det">${h(t.aclaracion)}</small>` : ''}
+      ${t.entrega?.fecha ? `<small class="det ok">📦 Entregado el ${fechaAr(t.entrega.fecha)}${t.entrega.nota ? ' · ' + h(t.entrega.nota) : ''}</small>` : ''}
+      ${puedeEntregar(v, t) ? botonEntregar(v, t) : ''}</span>
       ${vis ? `<span class="estado mini e-${p.estado}" title="${ESTADOS[p.estado].txt}">${ESTADOS[p.estado].ico}</span>` : ''}</li>`;
   }).join('');
   const abierto = !v.cerrado;
@@ -289,8 +325,8 @@ function pantallaInicio() {
       l: abiertos.filter(v => estadoViaje(v) === 'enruta').sort(orden) },
     ayer: { ico: '📅', txt: 'Ayer', sub: fechaAr(ayer()), vacio: 'Ayer no se registró nada.',
       l: S.viajes.filter(v => (v.tramos || []).some(t => t.fecha === ayer())).sort(orden) },
-    visados: { ico: '✅', txt: 'Llegaron', sub: 'últimos 7 días', vacio: 'Todavía nada visado esta semana.',
-      l: S.viajes.filter(v => ['visado', 'demora'].includes(estadoViaje(v)) && v.ultima >= hace7).sort((a, b) => b.ultima.localeCompare(a.ultima)) },
+    visados: { ico: '✅', txt: 'Llegaron', sub: 'o entregados · 7 días', vacio: 'Todavía nada visado esta semana.',
+      l: S.viajes.filter(v => ['visado', 'demora', 'entregado'].includes(estadoViaje(v)) && v.ultima >= hace7).sort((a, b) => b.ultima.localeCompare(a.ultima)) },
   };
   const demorados = grupos.faltan.l.filter(v => ['demorado', 'sinrecepcion'].includes(estadoViaje(v))).length;
   const g = grupos[S.pestaña] || grupos.faltan;
@@ -332,6 +368,8 @@ document.addEventListener('keydown', e => {
 document.addEventListener('click', async e => {
   const t = e.target.closest('.cerrar');
   if (t) { cerrarViaje(S.viajes.find(v => v.id === t.dataset.id)); return; }
+  const en = e.target.closest('.entregar');
+  if (en) { const v = S.viajes.find(x => x.id === en.dataset.v); marcarEntregado(v, v?.tramos.find(x => x.id === en.dataset.t)); return; }
   // En pantallas táctiles la tarjeta se abre tocándola.
   const c = e.target.closest('.vcard');
   if (c && !e.target.closest('a, button')) c.classList.toggle('abierta');
@@ -562,6 +600,8 @@ function celdaEstado(id) {
       (p.via === 'manual' ? `<br><span class="nota">Cerrado a mano${p.por ? ' por ' + h(p.por) : ''}</span>` : '') +
       (p.otroFletero ? '<br><span class="alerta">La HR dice otro fletero</span>' : '');
   } else if (['demorado', 'sinrecepcion'].includes(p.estado)) det = `${p.dias} días sin recepción`;
+  if (p.entrega) det = `El ${fechaAr(p.entrega.fecha)}${p.dias > 0 ? ` · ${p.dias} día${p.dias > 1 ? 's' : ''}` : ''}` +
+    (p.entrega.nota ? `<br>${h(p.entrega.nota)}` : '') + (p.entrega.por ? `<br><span class="nota">por ${h(p.entrega.por)}</span>` : '');
   return `<span class="estado e-${p.estado}">${e.ico} ${e.txt}</span>${det ? `<small class="det">${det}</small>` : ''}`;
 }
 
@@ -599,7 +639,7 @@ function pantallaViajes() {
         <td data-t="Aclaración" class="acl">${h(x.tramo.aclaracion)}</td>
         <td data-t="Visado">${celdaEstado(x.id)}</td>
         <td data-t="Cargó">${h(x.viaje.usuario?.nombre)}</td>
-        <td class="acciones"><a class="link" href="#viaje?id=${encodeURIComponent(x.viaje.id)}">Ver / editar</a></td>
+        <td class="acciones">${puedeEntregar(x.viaje, x.tramo) ? botonEntregar(x.viaje, x.tramo) + '<br>' : ''}<a class="link" href="#viaje?id=${encodeURIComponent(x.viaje.id)}">Ver / editar</a></td>
       </tr>`).join('')}</tbody></table></div>` : '<p class="vacio">No hay viajes con esos filtros.</p>'}
   </section>`;
   const fF = $('#fFiltro');
@@ -624,8 +664,8 @@ function exportar(lista) {
       TRAMO: `${x.n + 1}/${x.viaje.tramos.length}`, ORIGEN: lugares(x.tramo.origenes), DESTINO: lugares(x.tramo.destinos),
       'N° EMBARQUE': x.embarque || '', ACLARACION: x.tramo.aclaracion || '', VISADO: ESTADOS[p.estado]?.txt || '',
       'HR RECIBIDA': (p.recepciones || []).map(r => r.embarque).join(' / '),
-      'FECHA RECEP.': p.recepciones?.length ? fecha(p.recepciones[0].fecha) : '',
-      'DÍAS': p.recepciones?.length ? p.dias : '', 'CARGÓ': x.viaje.usuario?.nombre || '',
+      'FECHA RECEP.': p.entrega ? fecha(p.entrega.fecha) : p.recepciones?.length ? fecha(p.recepciones[0].fecha) : '',
+      'DÍAS': p.entrega || p.recepciones?.length ? p.dias : '', 'CARGÓ': x.viaje.usuario?.nombre || '',
     };
   });
   const ws = XLSX.utils.json_to_sheet(filas, { cellDates: true, dateNF: 'dd/mm/yyyy' });

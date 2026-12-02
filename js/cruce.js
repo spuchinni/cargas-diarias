@@ -12,6 +12,7 @@ export const ESTADOS = {
   pendiente:    { txt: 'En viaje',          ico: '⏳', orden: 3 },
   demorado:     { txt: 'Demorado',          ico: '⚠️', orden: 1 },
   sinrecepcion: { txt: 'Sin recepción',     ico: '❌', orden: 0 },
+  entregado:    { txt: 'Entregado',          ico: '📦', orden: 5 },
   sindatos:     { txt: 'Falta planilla HR',  ico: '❔', orden: 2 },
   noaplica:     { txt: 'No va a ADA',       ico: '➖', orden: 6 },
   sincarga:     { txt: 'No se cargó nada',  ico: '·',  orden: 7 },

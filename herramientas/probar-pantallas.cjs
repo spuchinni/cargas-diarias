@@ -88,6 +88,20 @@ const BASE = 'http://app.local/?demo';
   await foto('6b-cerrar', false);
   await p.click('#fCerrar .primario'); await p.waitForTimeout(400);
   console.log('Cerrar:', await p.textContent('#aviso'));
+  // Entrega directa a cliente: Zacarías carga en Branca y va directo a JOTA BE - POSADAS
+  await nuevo(); await p.click('label:has([value=tercero])');
+  await p.selectOption('[name=fletero]', { label: 'ZACARIAS MARCELO' });
+  await p.selectOption(`${T} [data-campo=origenes] select`, { label: 'BRANCA' });
+  await recurso(`${T} [data-campo=destinos] .mas-lugar`, 'Jota Be - Posadas', 'cli');
+  await p.click(`${T} [data-campo=destinos] .conboton >> nth=0 >> .boton.mas-lugar`, { trial: true });
+  await guardar();
+  await p.goto(BASE + '#viajes'); await p.waitForSelector('.entregar');
+  await foto('6c-entregar-tabla', false);
+  await p.click('.entregar'); await p.waitForSelector('#dlg[open]'); await p.fill('#fEntrega [name=nota]', 'Remito 0001-1234');
+  await foto('6d-entregado-dlg', false);
+  await p.click('#fEntrega .primario'); await p.waitForTimeout(400);
+  console.log('Entregado:', await p.textContent('#aviso'), '|', (await p.textContent('tbody tr:first-child td[data-t=Visado]')).replace(/\s+/g, ' '));
+  await p.goto(BASE + '#inicio'); await p.waitForSelector('.kpis');
 
   // HR
   await p.click('#menuBtn'); await p.click('#menuLista >> text=HR recibidas');
