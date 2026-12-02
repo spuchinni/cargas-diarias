@@ -8,6 +8,8 @@ service cloud.firestore {
     function habilitado() { return entro() && exists(/databases/$(database)/documents/usuarios/$(request.auth.uid))
       && get(/databases/$(database)/documents/usuarios/$(request.auth.uid)).data.get('bloqueado', false) == false; }
     function admin() { return habilitado() && get(/databases/$(database)/documents/usuarios/$(request.auth.uid)).data.rol == 'admin'; }
+    // Robot = el programa del Excel diario (herramientas/diario): lee todo y sube la planilla de HR.
+    function robot() { return habilitado() && get(/databases/$(database)/documents/usuarios/$(request.auth.uid)).data.rol == 'robot'; }
 
     // Perfiles: cada uno lee el suyo; el administrador los ve y crea todos.
     match /usuarios/{uid} {
@@ -48,7 +50,7 @@ service cloud.firestore {
     // Recepciones (planilla de HR): las lee todo habilitado; las sube el administrador.
     match /recepciones/{id} {
       allow read: if habilitado();
-      allow write: if admin();
+      allow write: if admin() || robot();
     }
   }
 }

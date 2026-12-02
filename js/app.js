@@ -1,6 +1,7 @@
 import { Datos, DEMO, deMail } from './datos.js';
 import { ZONAS, TIPOS, LUGARES_FIJOS } from './semilla.js';
-import { cruzar, leerPlanillaHR, ESTADOS, LIMITE_HS } from './cruce.js';
+import { leerPlanillaHR, ESTADOS, LIMITE_HS } from './cruce.js';
+import { claveTramo, tramosPlanos, todosLugares as lugaresCon, vaABase, desdeCuando, calcularCruce, libroExcel } from './reporte.js';
 import { hoy, fechaAr, sumarDias, dias, norm, id as nuevoId } from './util.js';
 
 // ───────────── estado ─────────────
@@ -19,7 +20,7 @@ const $ = s => document.querySelector(s);
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const esAdmin = () => S.yo?.rol === 'admin';
 // Se cruza con la planilla de HR: ADA CTES y las entregas directas a cliente (no se elige a mano).
-const todosLugares = () => [...LUGARES_FIJOS, ...S.lugaresCol.map(x => ({ ...x, cruza: x.zona === 'cli' }))];
+const todosLugares = () => lugaresCon(S.lugaresCol);
 const cat = () => ({ fleteros: S.fleteros, lugares: todosLugares() });
 const fletero = i => S.fleteros.find(x => x.id === i)?.nombre || '';
 const chofer = i => S.choferes.find(x => x.id === i)?.nombre || '';
@@ -38,21 +39,10 @@ function aviso(txt, malo) {
   clearTimeout(aviso.t); aviso.t = setTimeout(() => (a.className = ''), 3500);
 }
 
-// Tramos de todos los viajes, en el formato que usa el cruce.
-const claveTramo = (v, t) => v.id + ':' + t.id;
-function tramosPlanos(viajes) {
-  return viajes.flatMap(v => (v.tramos || []).map((t, n) => ({
-    id: claveTramo(v, t), viaje: v, tramo: t, n, fecha: t.fecha, fletero: v.fletero,
-    destinos: t.destinos, embarque: t.embarque, creada: (v.creada || 0) + n,
-  })));
-}
 const estadoTramo = (v, t) => S.cruce.porCarga[claveTramo(v, t)] || {};
 
 // El viaje termina solo cuando llega a base (ADA CTES): con "Cerrar viaje" o porque la planilla de HR lo visó.
 // Una entrega directa a cliente no lo cierra: el camión sigue y se le pueden agregar tramos.
-const vaABase = t => (t?.destinos || []).includes('adactes');
-// Las 24 hs para volver a base se cuentan desde la entrega al cliente si la hubo; si no, desde la carga.
-const desdeCuando = t => (t?.entrega?.fecha > t?.fecha ? t.entrega.fecha : t?.fecha);
 function estadoViaje(v) {
   const t = v.tramos?.at(-1);
   if (!t) return 'enruta';
@@ -147,33 +137,13 @@ function suscribir() {
 
 function recalcular() {
   if (!Object.values(S.listo).every(Boolean)) return;
-  S.cruce = cruzar(tramosPlanos(S.viajes), S.recs, cat(), hoy());
-  recepcionesManuales();
+  S.cruce = calcularCruce(S.viajes, S.recs, cat(), hoy());
   autoCerrar();
   // En los formularios no se redibuja (se perdería lo que se está escribiendo).
   if (ruta() === 'viaje' && $('#fViaje')) return;
   if (ruta() === 'catalogos' && $('#fUsuario')) return usuariosLista();
   if ($('#dlg').open) return;
   ir();
-}
-
-// "Cerrar viaje" = recepción en ADA cargada a mano. Si la planilla de HR no lo visó, vale esa fecha.
-function recepcionesManuales() {
-  for (const v of S.viajes) {
-    const r = v.recepcion, t = v.tramos?.at(-1);
-    if (!r?.fecha || !t) continue;
-    const k = claveTramo(v, t), p = S.cruce.porCarga[k];
-    if (p && ['visado', 'demora'].includes(p.estado)) continue;
-    const d = Math.max(0, dias(desdeCuando(t), r.fecha));
-    S.cruce.porCarga[k] = { estado: d * 24 <= LIMITE_HS ? 'visado' : 'demora', dias: d, via: 'manual',
-      recepciones: [{ embarque: r.hr || 's/n', fecha: r.fecha }], por: r.por };
-  }
-  // Entrega directa a cliente marcada con "📦 Entregado".
-  for (const v of S.viajes) for (const t of v.tramos || []) {
-    if (!t.entrega?.fecha) continue;
-    const k = claveTramo(v, t);
-    S.cruce.porCarga[k] = { ...(S.cruce.porCarga[k] || {}), estado: 'entregado', dias: Math.max(0, dias(t.fecha, t.entrega.fecha)), entrega: t.entrega };
-  }
 }
 
 // Tramo que va directo a un cliente y todavía no se marcó como entregado.
@@ -681,25 +651,7 @@ function pantallaViajes() {
 
 function exportar(lista) {
   if (!window.XLSX) return aviso('Falta la librería de Excel (¿sin internet?).', true);
-  const fecha = s => new Date(s + 'T12:00:00');
-  const filas = [...lista].reverse().map(x => {
-    const p = S.cruce.porCarga[x.id] || {};
-    return {
-      FECHA: fecha(x.fecha), TIPO: TIPOS[x.viaje.tipo]?.corto || '', TRANSPORTE: fletero(x.fletero), CHOFER: chofer(x.viaje.chofer),
-      TRAMO: `${x.n + 1}/${x.viaje.tramos.length}`, ORIGEN: lugares(x.tramo.origenes), DESTINO: lugares(x.tramo.destinos),
-      'N° EMBARQUE': x.embarque || '', OBSERVACION: x.tramo.aclaracion || '', VISADO: ESTADOS[p.estado]?.txt || '',
-      'HR RECIBIDA': (p.recepciones || []).map(r => r.embarque).join(' / '),
-      'FECHA RECEP.': p.entrega ? fecha(p.entrega.fecha) : p.recepciones?.length ? fecha(p.recepciones[0].fecha) : '',
-      'DÍAS': p.entrega || p.recepciones?.length ? p.dias : '', 'CARGÓ': x.viaje.usuario?.nombre || '',
-    };
-  });
-  const ws = XLSX.utils.json_to_sheet(filas, { cellDates: true, dateNF: 'dd/mm/yyyy' });
-  ws['!cols'] = [12, 8, 20, 20, 6, 30, 30, 14, 36, 18, 16, 12, 6, 14].map(w => ({ wch: w }));
-  const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, 'Viajes');
-  const sob = S.cruce.sobrantes.map(r => ({ 'FECHA RECEP.': fecha(r.fecha), 'N° EMBARQUE': r.embarque, TRANSPORTE: r.fletero, VALOR: r.valor, REMITOS: r.remitos }));
-  if (sob.length) XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(sob, { cellDates: true, dateNF: 'dd/mm/yyyy' }), 'HR sin viaje');
-  XLSX.writeFile(wb, `VIAJES_${hoy()}.xlsx`);
+  XLSX.writeFile(libroExcel(XLSX, lista, S.cruce, { fletero, chofer, lugares }), `VIAJES_${hoy()}.xlsx`);
 }
 
 // ───────────── HR recibidas ─────────────
@@ -824,7 +776,7 @@ ${uso(x)}${ocultoTd(x)}</tr>`).join('') || '<tr><td colspan="4" class="vacio">Va
       <label>Nombre <input name="nombre" required placeholder="ej. Juan Pérez"></label>
       <label>Usuario <small>(sin espacios)</small><input name="usuario" required pattern="[A-Za-z0-9._\\-]+" placeholder="ej. juan" autocapitalize="none"></label>
       <label>Contraseña inicial <input name="clave" minlength="6" required></label>
-      <label>Rol <select name="rol"><option value="encargado">Encargado</option><option value="admin">Administrador</option></select></label>
+      <label>Rol <select name="rol">${opcionesRol('encargado')}</select></label>
       <button class="primario">Crear usuario</button>
     </form>
   </details>`;
@@ -858,6 +810,9 @@ ${uso(x)}${ocultoTd(x)}</tr>`).join('') || '<tr><td colspan="4" class="vacio">Va
 
 // Usuarios: el administrador cambia nombre, rol y si está activo (se guarda solo).
 // A sí mismo no se puede quitar el rol ni desactivar, para no quedarse afuera.
+const ROLES = { encargado: 'Encargado', admin: 'Administrador', robot: 'Robot (Excel diario)' };
+const opcionesRol = actual => Object.entries(ROLES).map(([k, t]) => `<option value="${k}" ${(actual || 'encargado') === k ? 'selected' : ''}>${t}</option>`).join('');
+
 function usuariosLista() {
   const box = $('#usuarios'); if (!box) return;
   if (box.contains(document.activeElement)) return; // no pisar lo que se está escribiendo
@@ -867,7 +822,7 @@ function usuariosLista() {
       <td><input data-u="nombre" value="${h(u.nombre)}" aria-label="Nombre"></td>
       <td><input data-u="usuario" value="${h(cortoDe(u))}" placeholder="ej. ${h((u.nombre || 'juan').split(' ')[0].toLowerCase())}" autocapitalize="none" aria-label="Usuario">
         ${mailDe(u) ? `<small class="det">${h(mailDe(u))}</small>` : ''}${yo ? ' <span class="tag">tú</span>' : ''}</td>
-      <td><select data-u="rol" ${yo ? 'disabled' : ''} aria-label="Rol"><option value="encargado" ${u.rol !== 'admin' ? 'selected' : ''}>Encargado</option><option value="admin" ${u.rol === 'admin' ? 'selected' : ''}>Administrador</option></select></td>
+      <td><select data-u="rol" ${yo ? 'disabled' : ''} aria-label="Rol">${opcionesRol(u.rol)}</select></td>
       <td class="centro"><input type="checkbox" data-u="activo" ${u.bloqueado ? '' : 'checked'} ${yo ? 'disabled' : ''} aria-label="Activo"></td>
       <td>${yo ? '' : '<button type="button" class="boton chico nueva-clave">🔑 Nueva contraseña</button>'}</td></tr>`; }).join('')}
   </tbody></table></div>

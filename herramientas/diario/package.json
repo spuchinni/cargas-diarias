@@ -1,0 +1,10 @@
+{
+  "name": "gestion-cargas-excel-diario",
+  "private": true,
+  "type": "module",
+  "description": "Guarda CARGAS DIARIAS.xlsx en la carpeta compartida (lunes a viernes 22 hs)",
+  "dependencies": {
+    "firebase": "10.12.2",
+    "xlsx": "0.18.5"
+  }
+}
