@@ -97,6 +97,15 @@ async function crearFirebase() {
     // Crea el usuario con una segunda instancia de Firebase para no cerrar la sesión del administrador.
     // El administrador cambia nombre, rol o bloqueo de un usuario (no su contraseña).
     guardarUsuario: (uid, cambios) => F.setDoc(ref('usuarios', uid), limpio(cambios), { merge: true }),
+    // Nombre de usuario corto para entrar (ej. "fojeda" en vez de fojeda@adalogistica.com).
+    // mailCuenta = mail de la cuenta de Firebase (por si el perfil no lo tiene guardado).
+    async cambiarUsuario(u, nuevo, mailCuenta) {
+      const mail = u.email || mailCuenta;
+      const real = u.mailReal || (mail && !mail.endsWith('@' + DOMINIO) ? mail : null);
+      await F.setDoc(ref('logins', nuevo), { email: mail });
+      if (u.usuario && u.usuario !== nuevo && !u.usuario.includes('@')) await F.deleteDoc(ref('logins', u.usuario));
+      await F.setDoc(ref('usuarios', u.uid), limpio({ usuario: nuevo, email: mail, mailReal: real || undefined }), { merge: true });
+    },
     // Cada uno cambia su propia contraseña (Firebase pide la actual).
     async cambiarClave(actual, nueva) {
       const u = auth.currentUser;
@@ -117,9 +126,11 @@ async function crearFirebase() {
       const usuario = clave(u.usuario || deMail(u.email));
       const version = (u.version || 1) + 1;
       const mail = `${usuario.replace(/[^a-z0-9._-]/g, '_')}.r${version}@${DOMINIO}`;
+      const real = u.mailReal || (!u.email.endsWith('@' + DOMINIO) ? u.email : null);
       const uid = await this._cuenta(mail, pass);
-      await F.setDoc(ref('usuarios', uid), { nombre: u.nombre, rol: u.rol, email: mail, usuario, version, bloqueado: !!u.bloqueado, antes: u.uid });
+      await F.setDoc(ref('usuarios', uid), limpio({ nombre: u.nombre, rol: u.rol, email: mail, usuario, version, bloqueado: !!u.bloqueado, antes: u.uid, mailReal: real || undefined }));
       await F.setDoc(ref('logins', usuario), { email: mail });
+      if (real) await F.setDoc(ref('logins', clave(real)), { email: mail }); // sigue pudiendo entrar con su mail
       await F.setDoc(ref('usuarios', u.uid), { bloqueado: true, reemplazado: uid }, { merge: true });
       return 'ok';
     },
@@ -173,6 +184,7 @@ function crearDemo() {
     guardarUsuario: async (uid, c) => { st.usuarios[uid] = { ...st.usuarios[uid], ...c }; guardar(); },
     cambiarClave: async () => {},
     nuevaClave: async () => 'ok',
+    cambiarUsuario: async (u, nuevo) => { st.usuarios[u.uid] = { ...st.usuarios[u.uid], usuario: nuevo }; guardar(); },
     crearUsuario: async (usuario, _c, nombre, rol) => { const i = nuevoId(); st.usuarios[i] = { uid: i, email: aMail(usuario), nombre, rol }; guardar(); },
   };
 }

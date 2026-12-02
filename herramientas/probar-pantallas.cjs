@@ -105,9 +105,11 @@ const BASE = 'http://app.local/?demo';
   await p.click('summary:has-text("Usuarios")');
   await p.fill('#fUsuario [name=nombre]', 'Juan Pérez'); await p.fill('#fUsuario [name=usuario]', 'juan'); await p.fill('#fUsuario [name=clave]', '123456');
   await p.click('#fUsuario .primario'); await p.waitForTimeout(300);
-  const fila = '#usuarios tr:has-text("juan")';
+  const fila = '#usuarios tbody tr:last-child'; // ordenados por nombre: Juan va último
   await p.selectOption(`${fila} [data-u=rol]`, 'admin'); await p.waitForTimeout(200);
   await p.fill(`${fila} [data-u=nombre]`, 'Juan Pérez (depósito)'); await p.press(`${fila} [data-u=nombre]`, 'Tab'); await p.waitForTimeout(200);
+  await p.fill(`${fila} [data-u=usuario]`, 'juanp'); await p.press(`${fila} [data-u=usuario]`, 'Tab'); await p.waitForTimeout(300);
+  console.log('Usuario corto:', await p.textContent('#aviso'));
   await p.click(`${fila} .nueva-clave`); await p.waitForSelector('#dlg[open]'); await p.fill('#fNueva [name=nueva]', 'abc123');
   await foto('8c-nueva-clave', false); await p.click('#fNueva .primario'); await p.waitForTimeout(300);
   console.log('Nueva clave:', await p.textContent('#aviso'));

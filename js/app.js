@@ -742,7 +742,7 @@ ${uso(x)}${ocultoTd(x)}</tr>`).join('') || '<tr><td colspan="4" class="vacio">Va
     <div id="usuarios"></div>
     <form id="fUsuario" class="filtros">
       <label>Nombre <input name="nombre" required placeholder="ej. Juan Pérez"></label>
-      <label>Usuario <input name="usuario" required pattern="[A-Za-z0-9._\\-@]+" placeholder="ej. juan" autocapitalize="none"></label>
+      <label>Usuario <small>(sin espacios)</small><input name="usuario" required pattern="[A-Za-z0-9._\\-]+" placeholder="ej. juan" autocapitalize="none"></label>
       <label>Contraseña inicial <input name="clave" minlength="6" required></label>
       <label>Rol <select name="rol"><option value="encargado">Encargado</option><option value="admin">Administrador</option></select></label>
       <button class="primario">Crear usuario</button>
@@ -785,7 +785,8 @@ function usuariosLista() {
   box.innerHTML = `<div class="tabla"><table class="editable"><thead><tr><th>Nombre</th><th>Usuario</th><th>Rol</th><th>Activo</th><th></th></tr></thead><tbody>
     ${us.map(u => { const yo = u.uid === S.yo.uid; return `<tr data-uid="${h(u.uid)}" class="${u.bloqueado ? 'bloqueado' : ''}">
       <td><input data-u="nombre" value="${h(u.nombre)}" aria-label="Nombre"></td>
-      <td>${h(usuarioDe(u))}${yo ? ' <span class="tag">tú</span>' : ''}</td>
+      <td><input data-u="usuario" value="${h(cortoDe(u))}" placeholder="ej. ${h((u.nombre || 'juan').split(' ')[0].toLowerCase())}" autocapitalize="none" aria-label="Usuario">
+        ${mailDe(u) ? `<small class="det">${h(mailDe(u))}</small>` : ''}${yo ? ' <span class="tag">tú</span>' : ''}</td>
       <td><select data-u="rol" ${yo ? 'disabled' : ''} aria-label="Rol"><option value="encargado" ${u.rol !== 'admin' ? 'selected' : ''}>Encargado</option><option value="admin" ${u.rol === 'admin' ? 'selected' : ''}>Administrador</option></select></td>
       <td class="centro"><input type="checkbox" data-u="activo" ${u.bloqueado ? '' : 'checked'} ${yo ? 'disabled' : ''} aria-label="Activo"></td>
       <td>${yo ? '' : '<button type="button" class="boton chico nueva-clave">🔑 Nueva contraseña</button>'}</td></tr>`; }).join('')}
@@ -795,6 +796,14 @@ function usuariosLista() {
   box.querySelectorAll('.nueva-clave').forEach(b => (b.onclick = () => darNuevaClave(S.usuarios.find(u => u.uid === b.closest('tr').dataset.uid))));
   box.querySelectorAll('[data-u]').forEach(inp => (inp.onchange = async () => {
     const uid = inp.closest('tr').dataset.uid, c = inp.dataset.u;
+    if (c === 'usuario') {
+      const u = S.usuarios.find(x => x.uid === uid), nuevo = inp.value.trim().toLowerCase();
+      if (!/^[a-z0-9._-]{2,}$/.test(nuevo)) { inp.value = cortoDe(u); return aviso('El usuario va sin espacios ni @ (letras, números, punto o guion).', true); }
+      if (S.usuarios.some(x => x.uid !== uid && !x.reemplazado && cortoDe(x) === nuevo)) { inp.value = cortoDe(u); return aviso(`"${nuevo}" ya lo usa otro.`, true); }
+      try { await Datos.cambiarUsuario(u, nuevo, uid === S.yo.uid ? S.yo.email : ''); aviso(`Listo: ahora entra con "${nuevo}" (o con su mail).`); }
+      catch (e) { aviso('No se pudo guardar: ' + e.message, true); }
+      return;
+    }
     const cambio = c === 'activo' ? { bloqueado: !inp.checked } : { [c]: inp.value.trim() };
     if (c === 'nombre' && !cambio.nombre) return aviso('El nombre no puede quedar vacío.', true);
     if (c === 'activo' && !inp.checked && !confirm('¿Desactivar este usuario? No va a poder entrar más.')) { inp.checked = true; return; }
@@ -804,7 +813,10 @@ function usuariosLista() {
 
 // El administrador le da una contraseña nueva a otro usuario (sigue entrando con el mismo usuario).
 // Con qué entra: su usuario (juan) o su mail real (fojeda@adalogistica.com).
-const usuarioDe = u => u.usuario || deMail(u.email) || '—';
+const usuarioDe = u => cortoDe(u) || mailDe(u) || '—';
+// Usuario corto (sin @) y mail real, si tiene.
+const cortoDe = u => { const c = u.usuario || deMail(u.email); return c && !c.includes('@') ? c : ''; };
+const mailDe = u => u.mailReal || (u.email && !deMail(u.email).match(/^[^@]+$/) ? u.email : '') || (u.uid === S.yo?.uid && S.yo.email.includes('@') && !S.yo.email.endsWith('gestion-cargas.ada') ? S.yo.email : '');
 
 function darNuevaClave(u) {
   if (!u) return;
