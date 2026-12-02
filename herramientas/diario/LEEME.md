@@ -8,14 +8,20 @@ Programa chico que corre en la PC del trabajo **de lunes a viernes a las 22:00**
    `\\192.168.10.105\ada s.a\CARGAS DIARIAS.xlsx`, con las mismas columnas que "Exportar a Excel"
    y la hoja "HR sin viaje". El mail automático lo toma de ahí.
 
-## Instalar (una sola vez, en la PC del trabajo)
-1. Instalar **Node.js LTS** desde https://nodejs.org.
-2. En GitHub, botón **Code → Download ZIP** del repo y descomprimirlo, por ejemplo en `C:\GestionCargas`
-   (tiene que quedar toda la carpeta: el programa usa los archivos de `js\`).
-3. En la app, ⚙️ Catálogos → Usuarios: crear el usuario **robot** con rol **Robot (Excel diario)**.
-4. Doble clic en `herramientas\diario\instalar.bat`: instala, abre `config.json` para poner la contraseña del robot
-   y programa la tarea "Gestion de Cargas - Excel diario".
-5. Probar: doble clic en `ejecutar.bat` y mirar `excel-diario.log` (y que aparezca el Excel en la carpeta compartida).
+## Instalar (una sola vez, en la PC del trabajo) — sin permisos de administrador
+1. Publicar las reglas: Firebase → Firestore Database → Reglas → pegar `firestore.rules` del repo → Publicar
+   (es en el navegador, no se instala nada).
+2. En la app, ⚙️ Catálogos → Usuarios: crear el usuario **robot** con rol **Robot (Excel diario)**.
+3. En GitHub, **Code → Download ZIP** del repo. Del ZIP solo hace falta esta carpeta (`herramientas\diario`):
+   copiarla a tu usuario, por ejemplo `C:\Users\<vos>\GestionCargas`.
+4. **Node portable** (no se instala): en https://nodejs.org/en/download elegir **Windows · x64 · ZIP** (versión LTS),
+   descomprimirlo dentro de esa carpeta y renombrar la carpeta a `node` (tiene que quedar `node\node.exe`).
+5. Doble clic en `instalar.bat`: abre `config.json` para poner la contraseña del robot y programa la tarea
+   "Gestion de Cargas - Excel diario" con tu usuario (no pide administrador).
+6. Probar: doble clic en `ejecutar.bat` y mirar `excel-diario.log` (y que aparezca el Excel en la carpeta compartida).
+
+El programa es un solo archivo, `excel-diario.cjs` (no hace falta `npm install`). Se rearma desde
+`excel-diario.mjs` con `npm install` + `npm run armar` dentro de esta carpeta, cuando cambia la app.
 
 ## A tener en cuenta
 - La PC tiene que estar **prendida y con la sesión iniciada** a las 22 hs (la tarea corre con el usuario de Windows,

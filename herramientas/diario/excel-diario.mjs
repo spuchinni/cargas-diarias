@@ -3,16 +3,21 @@
 // 2) Baja los viajes y guarda "Todos los viajes" en "salida" (por defecto \\192.168.10.105\ada s.a\CARGAS DIARIAS.xlsx),
 //    con las mismas columnas que el botón "Exportar a Excel". El mail que ya está automatizado lo toma de ahí.
 // Configuración: config.json al lado de este archivo (ver config.ejemplo.json). Uso: node excel-diario.mjs
+// Para la PC del trabajo se usa la versión en un solo archivo (excel-diario.cjs, sin instalar nada):
+//   npm run armar   (dentro de herramientas/diario)
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import XLSX from 'xlsx';
+import { initializeApp } from 'firebase/app';
+import * as A from 'firebase/auth';
+import * as F from 'firebase/firestore';
 import { FIREBASE } from '../../js/config.js';
 import { leerPlanillaHR } from '../../js/cruce.js';
 import { calcularCruce, tramosPlanos, todosLugares, libroExcel } from '../../js/reporte.js';
 import { hoy, sumarDias } from '../../js/util.js';
 
-const AQUI = path.dirname(fileURLToPath(import.meta.url));
+// Carpeta del programa (donde están config.json y el log): la del archivo que se ejecutó.
+const AQUI = path.dirname(path.resolve(process.argv[1] || '.'));
 const DOMINIO = 'gestion-cargas.ada'; // el mismo de js/datos.js
 const log = (...a) => console.log(new Date().toLocaleString('es-AR'), '·', ...a);
 
@@ -36,9 +41,6 @@ function planillaHR(carpeta, horas) {
 
 // ── Firebase ──
 async function conectar(cfg) {
-  const { initializeApp } = await import('firebase/app');
-  const A = await import('firebase/auth');
-  const F = await import('firebase/firestore');
   const app = initializeApp(FIREBASE);
   const db = F.getFirestore(app);
   let mail = cfg.usuario.includes('@') ? cfg.usuario : `${cfg.usuario}@${DOMINIO}`;
@@ -111,6 +113,6 @@ async function main() {
   log(`✔ Guardado ${cfg.salida} (${tramos} tramos, ${datos.viajes.length} viajes).`);
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
+if (/excel-diario\.(mjs|cjs)$/i.test(process.argv[1] || '')) {
   main().then(() => process.exit(0)).catch(e => { log('❌ ERROR:', e.message); process.exit(1); });
 }
