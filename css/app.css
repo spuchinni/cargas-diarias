@@ -279,3 +279,5 @@ tr.bloqueado td { opacity: .55; }
 .det.ok { color: var(--ok); }
 .tramos .entregar { margin-top: 6px; border-color: var(--ok); color: var(--ok); }
 td.acciones .entregar { border-color: var(--ok); color: var(--ok); margin-bottom: 6px; }
+
+[hidden] { display: none !important; }
