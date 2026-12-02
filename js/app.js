@@ -19,6 +19,8 @@ const cerrando = new Set();
 const $ = s => document.querySelector(s);
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const esAdmin = () => S.yo?.rol === 'admin';
+// El robot (usuario del Excel diario) solo mira: sin "Nuevo viaje" ni botones que cargan o cambian viajes.
+const esRobot = () => S.yo?.rol === 'robot';
 // Se cruza con la planilla de HR: ADA CTES y las entregas directas a cliente (no se elige a mano).
 const todosLugares = () => lugaresCon(S.lugaresCol);
 const cat = () => ({ fleteros: S.fleteros, lugares: todosLugares() });
@@ -176,6 +178,7 @@ function marcarEntregado(v, t) {
 
 // Un viaje cuyo último tramo ya llegó a ADA queda cerrado solo.
 function autoCerrar() {
+  if (esRobot()) return; // el robot no cambia viajes (las reglas tampoco lo dejan)
   for (const v of S.viajes) {
     if (cerrando.has(v.id)) continue;
     const t = v.tramos?.at(-1) || {};
@@ -224,6 +227,7 @@ document.addEventListener('click', e => { if (!e.target.closest('#menuLista')) c
 function ir() {
   if (!S.yo?.rol || !Object.values(S.listo).every(Boolean)) return;
   const r = RUTAS[ruta()];
+  if (ruta() === 'viaje' && esRobot()) { location.hash = 'inicio'; return; } // el robot no carga viajes
   (r && (!r.admin || esAdmin()) ? r.fn : pantallaInicio)();
 }
 
@@ -273,10 +277,10 @@ function tarjetaViaje(v) {
       <span class="tr">${h(lugares(t.origenes))} → <b>${h(lugares(t.destinos))}</b>${t.embarque ? ` <span class="tag">N° ${h(t.embarque)}</span>` : ''}
       ${t.aclaracion ? `<small class="det">${h(t.aclaracion)}</small>` : ''}
       ${t.entrega?.fecha ? `<small class="det ok">📦 Entregado el ${fechaAr(t.entrega.fecha)}${t.entrega.nota ? ' · ' + h(t.entrega.nota) : ''}</small>` : ''}
-      ${puedeEntregar(v, t) ? botonEntregar(v, t) : ''}</span>
+      ${puedeEntregar(v, t) && !esRobot() ? botonEntregar(v, t) : ''}</span>
       ${vis ? `<span class="estado mini e-${p.estado}" title="${ESTADOS[p.estado].txt}">${ESTADOS[p.estado].ico}</span>` : ''}</li>`;
   }).join('');
-  const abierto = !v.cerrado;
+  const abierto = !v.cerrado && !esRobot();
   return `<article class="vcard b-${e}" tabindex="0">
     <div class="vc-top">
       <span class="avatar t-${v.tipo}">${h(iniciales(fletero(v.fletero)))}</span>
@@ -292,7 +296,7 @@ function tarjetaViaje(v) {
       ${v.recepcion?.fecha ? `<p class="recibido">✅ Recibido en ADA el ${fechaAr(v.recepcion.fecha)}${v.recepcion.hr ? ` · HR ${h(v.recepcion.hr)}` : ''} <small>(cerrado por ${h(v.recepcion.por || '')})</small></p>` : ''}
       <div class="vc-acciones">
         ${abierto ? `<a class="boton chico" href="#viaje?sigue=${encodeURIComponent(v.id)}">➕ Sigue viaje</a>` : ''}
-        <a class="link" href="#viaje?id=${encodeURIComponent(v.id)}">Editar</a>
+        ${esRobot() ? '' : `<a class="link" href="#viaje?id=${encodeURIComponent(v.id)}">Editar</a>`}
         ${abierto ? `<button class="boton chico cerrar" data-id="${h(v.id)}">✅ Cerrar viaje</button>` : ''}
       </div>
     </div></div>
@@ -321,7 +325,7 @@ function pantallaInicio() {
     <div><h1>${h0 < 12 ? 'Buen día' : h0 < 20 ? 'Buenas tardes' : 'Buenas noches'}, ${h(S.yo.nombre.split(' ')[0])}</h1>
       <p>${new Date().toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long' })}
       ${S.cruce.hasta ? ` · HR recibidas hasta el <b>${fechaAr(S.cruce.hasta)}</b>` : ''}</p></div>
-    <a class="primario grande nuevo" href="#viaje">➕ Nuevo viaje</a>
+    ${esRobot() ? '' : '<a class="primario grande nuevo" href="#viaje">➕ Nuevo viaje</a>'}
   </div>
   <div class="kpis" role="tablist">
     ${Object.entries(grupos).map(([k, x]) => `<button class="kpi k-${k} ${S.pestaña === k ? 'activo' : ''}" role="tab" aria-selected="${S.pestaña === k}" data-k="${k}">
@@ -330,7 +334,7 @@ function pantallaInicio() {
   </div>
   <section class="lista-viajes">
     ${g.l.length ? `<div class="grilla">${g.l.map(tarjetaViaje).join('')}</div>` : `<div class="vacio-grande"><span>${g.ico}</span><p>${g.vacio}</p>
-      ${S.viajes.length ? '' : '<a class="primario" href="#viaje">➕ Cargar el primer viaje</a>'}</div>`}
+      ${S.viajes.length || esRobot() ? '' : '<a class="primario" href="#viaje">➕ Cargar el primer viaje</a>'}</div>`}
   </section>`;
   document.querySelectorAll('.kpi').forEach(b => (b.onclick = () => { S.pestaña = b.dataset.k; pantallaInicio(); }));
 }
@@ -634,7 +638,7 @@ function pantallaViajes() {
         <td data-t="Observación" class="acl">${h(x.tramo.aclaracion)}</td>
         <td data-t="Visado">${celdaEstado(x.id)}</td>
         <td data-t="Cargó">${h(x.viaje.usuario?.nombre)}</td>
-        <td class="acciones">${puedeEntregar(x.viaje, x.tramo) ? botonEntregar(x.viaje, x.tramo) + '<br>' : ''}<a class="link" href="#viaje?id=${encodeURIComponent(x.viaje.id)}">Ver / editar</a></td>
+        <td class="acciones">${esRobot() ? '' : (puedeEntregar(x.viaje, x.tramo) ? botonEntregar(x.viaje, x.tramo) + '<br>' : '') + `<a class="link" href="#viaje?id=${encodeURIComponent(x.viaje.id)}">Ver / editar</a>`}</td>
       </tr>`).join('')}</tbody></table></div>` : '<p class="vacio">No hay viajes con esos filtros.</p>'}
   </section>`;
   const fF = $('#fFiltro');

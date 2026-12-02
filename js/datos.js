@@ -150,8 +150,9 @@ async function crearFirebase() {
 // ───────────────────────── Demostración ─────────────────────────
 function crearDemo() {
   const CLAVE = 'cargas_demo_v3';
-  const rol = new URLSearchParams(location.search).get('rol') === 'encargado' ? 'encargado' : 'admin';
-  const yo = { uid: 'demo-' + rol, email: 'demo', nombre: rol === 'admin' ? 'Administrador (demo)' : 'Encargado (demo)', rol };
+  const pedido = new URLSearchParams(location.search).get('rol');
+  const rol = ['encargado', 'robot'].includes(pedido) ? pedido : 'admin';
+  const yo = { uid: 'demo-' + rol, email: 'demo', nombre: { admin: 'Administrador (demo)', encargado: 'Encargado (demo)', robot: 'Robot (demo)' }[rol], rol };
   let st;
   try { st = JSON.parse(localStorage.getItem(CLAVE)); } catch (e) { st = null; }
   st = st || { fleteros: {}, lugares: {}, choferes: {}, viajes: {}, recepciones: {}, usuarios: { [yo.uid]: yo } };

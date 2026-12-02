@@ -1,0 +1,5 @@
+# Archivos de Windows: se guardan tal cual (CRLF), si no Excel/VBA no los importa bien
+*.bas -text
+*.vbs -text
+*.bat -text
+*.ini -text

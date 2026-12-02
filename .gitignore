@@ -1,5 +1,4 @@
 node_modules/
-herramientas/diario/node_modules/
-herramientas/diario/config.json
+herramientas/diario/config.ini
 herramientas/diario/excel-diario.log
-herramientas/diario/node/
+herramientas/diario/*.xlsm

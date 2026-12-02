@@ -25,23 +25,25 @@ service cloud.firestore {
 
     // Recursos (fleteros, lugares, choferes): cualquier habilitado los agrega desde el viaje
     // y los corrige; borrar, solo el administrador.
+    // El robot solo lee (y sube la planilla de HR): no carga viajes ni recursos.
+    function carga() { return habilitado() && !robot(); }
     function recurso() { return request.resource.data.nombre is string && request.resource.data.nombre.size() > 0; }
-    match /fleteros/{id} { allow read: if habilitado(); allow create, update: if habilitado() && recurso(); allow delete: if admin(); }
-    match /lugares/{id}  { allow read: if habilitado(); allow create, update: if habilitado() && recurso(); allow delete: if admin(); }
-    match /choferes/{id} { allow read: if habilitado(); allow create, update: if habilitado() && recurso(); allow delete: if admin(); }
+    match /fleteros/{id} { allow read: if habilitado(); allow create, update: if carga() && recurso(); allow delete: if admin(); }
+    match /lugares/{id}  { allow read: if habilitado(); allow create, update: if carga() && recurso(); allow delete: if admin(); }
+    match /choferes/{id} { allow read: if habilitado(); allow create, update: if carga() && recurso(); allow delete: if admin(); }
 
     match /config/{doc} {
       allow read: if habilitado();
       allow write: if admin();
     }
 
-    // Viajes: cualquier habilitado crea (a su nombre) y agrega tramos ("sigue viaje");
+    // Viajes: cualquier habilitado (menos el robot) crea (a su nombre) y agrega tramos ("sigue viaje");
     // borrar, el administrador o quien lo creó hasta 2 días después.
     match /viajes/{id} {
       allow read: if habilitado();
-      allow create: if habilitado() && request.resource.data.usuario.uid == request.auth.uid
+      allow create: if carga() && request.resource.data.usuario.uid == request.auth.uid
         && request.resource.data.tramos is list && request.resource.data.tramos.size() > 0;
-      allow update: if habilitado() && request.resource.data.usuario == resource.data.usuario
+      allow update: if carga() && request.resource.data.usuario == resource.data.usuario
         && request.resource.data.tramos is list && request.resource.data.tramos.size() > 0;
       allow delete: if admin() || (habilitado() && resource.data.usuario.uid == request.auth.uid
         && resource.data.creada > request.time - duration.value(2, 'd'));

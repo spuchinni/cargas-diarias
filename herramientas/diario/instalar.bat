@@ -1,16 +1,12 @@
 @echo off
-rem No necesita permisos de administrador: deja el config y programa la tarea con tu usuario
-rem (lunes a viernes a las 22:00).
+rem Programa la tarea con tu usuario (sin administrador): lunes a viernes a las 22:00.
 cd /d "%~dp0"
-if not exist "%~dp0node\node.exe" (
-  where node >nul 2>nul || (
-    echo Falta Node portable: bajar el ZIP "Windows Binary (.zip)" de https://nodejs.org/en/download,
-    echo descomprimirlo y dejar la carpeta con el nombre "node" aca adentro ^(que quede node\node.exe^).
-    pause & exit /b 1
-  )
+if not exist "%~dp0CargasDiarias.xlsm" (
+  echo Falta CargasDiarias.xlsm en esta carpeta: crearlo importando CargasDiarias.bas ^(ver LEEME.md^).
+  pause & exit /b 1
 )
-if not exist config.json (copy config.ejemplo.json config.json >nul & echo Se creo config.json: completar la clave del robot y guardar. & notepad config.json)
-schtasks /Create /F /TN "Gestion de Cargas - Excel diario" /TR "\"%~dp0ejecutar.bat\"" /SC WEEKLY /D MON,TUE,WED,THU,FRI /ST 22:00
+if not exist config.ini (copy config.ejemplo.ini config.ini >nul & echo Se creo config.ini: completar la clave del robot y guardar. & notepad config.ini)
+schtasks /Create /F /TN "Gestion de Cargas - Excel diario" /TR "wscript.exe \"%~dp0ejecutar.vbs\"" /SC WEEKLY /D MON,TUE,WED,THU,FRI /ST 22:00
 echo.
-echo Listo. Para probar ahora: doble clic en ejecutar.bat y mirar excel-diario.log
+echo Listo. Para probar ahora: doble clic en ejecutar.vbs y mirar excel-diario.log
 pause

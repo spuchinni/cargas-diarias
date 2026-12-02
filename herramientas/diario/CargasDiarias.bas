@@ -1,0 +1,1042 @@
+Attribute VB_Name = "CargasDiarias"
+' ============================================================================================
+'  Gestion de Cargas - Excel diario (macro VBA, sin Node ni nada para instalar)
+'
+'  1) Entra a Firebase con el usuario robot (API REST).
+'  2) Si en carpetaHR esta la planilla de HR recibidas de las ultimas horas, la sube a la app
+'     (igual que el boton "HR recibidas").
+'  3) Baja los viajes de los ultimos "dias" dias mas los abiertos y guarda "salida"
+'     (CARGAS DIARIAS.xlsx) con las mismas columnas que "Exportar a Excel" de la app
+'     y la hoja "HR sin viaje".
+'
+'  Configuracion: config.ini en la misma carpeta que este libro (ver config.ejemplo.ini).
+'  A mano: Alt+F8 -> GenerarCargasDiarias. Programado: ejecutar.vbs llama a EjecutarProgramado.
+'  El cruce es una copia de js/cruce.js y js/reporte.js de la app: si se cambia alla, cambiarlo aca.
+' ============================================================================================
+Option Explicit
+
+Private Const API_KEY As String = "AIzaSyDoccc5XBlrXND_U5uSBBrLRHE2DWl0tdQ"   ' js/config.js (no es secreta)
+Private Const PROYECTO As String = "cargas-diarias-f8a9a"
+Private Const DOMINIO As String = "gestion-cargas.ada"                       ' js/datos.js
+Private Const LIMITE_HS As Long = 24
+Private Const DIAS_SIN_RECEP As Long = 7
+Private Const VENTANA_FLETERO As Long = 10
+Private Const VENTANA_EMBARQUE As Long = 30
+
+Private cfg As Object                 ' configuracion (config.ini)
+Private silencioso As Boolean         ' True = corre desde la tarea programada (sin carteles)
+Private jsS As String, jsP As Long, jsBarra As Long   ' lector de JSON
+
+' ------------------------------------------------------------------ entradas
+Public Sub GenerarCargasDiarias()
+    Correr False
+End Sub
+
+Public Sub EjecutarProgramado()
+    Correr True
+End Sub
+
+Private Sub Correr(ByVal sinCarteles As Boolean)
+    Dim hoyS As String, desde As String, token As String, subidas As Long
+    Dim fleteros As Collection, lugaresCol As Collection, choferes As Collection, viajes As Collection, recs As Collection
+    Dim cruce As Object, filas As Long
+    silencioso = sinCarteles
+    On Error GoTo Fallo
+    Application.ScreenUpdating = False
+    Application.DisplayAlerts = False
+    LeerConfig
+    hoyS = Format$(Date, "yyyy-mm-dd")
+    desde = SumarDias(hoyS, -CLng(cfg("dias")))
+    Escribir "Inicio. Viajes desde " & desde & " -> " & cfg("salida")
+
+    token = Entrar(cfg("usuario"), cfg("clave"))
+    subidas = SubirPlanillaHR(token)
+
+    Set fleteros = Consultar(token, "fleteros", "")
+    Set lugaresCol = Consultar(token, "lugares", "")
+    Set choferes = Consultar(token, "choferes", "")
+    Set viajes = UnirPorId(Consultar(token, "viajes", Filtro("ultima", "GREATER_THAN_OR_EQUAL", FsTexto(desde))), _
+                           Consultar(token, "viajes", Filtro("cerrado", "EQUAL", "{""booleanValue"":false}")))
+    Set recs = Consultar(token, "recepciones", Filtro("fecha", "GREATER_THAN_OR_EQUAL", FsTexto(SumarDias(desde, -5))))
+
+    Set cruce = CalcularCruce(viajes, recs, fleteros, lugaresCol, hoyS)
+    filas = GuardarExcel(viajes, cruce, fleteros, lugaresCol, choferes, desde, cfg("salida"))
+
+    Escribir "OK Guardado " & cfg("salida") & " (" & filas & " tramos, " & viajes.Count & " viajes" & _
+             IIf(subidas >= 0, ", HR subida: " & subidas & " recepciones", "") & ")."
+    Terminar
+    If Not silencioso Then MsgBox "Listo: se guardo " & cfg("salida") & vbCrLf & filas & " tramos.", vbInformation, "Gestion de Cargas"
+    Exit Sub
+Fallo:
+    Dim msg As String: msg = Err.Description
+    On Error Resume Next
+    Escribir "ERROR: " & msg
+    Terminar
+    If Not silencioso Then MsgBox "No se pudo generar el Excel:" & vbCrLf & msg, vbExclamation, "Gestion de Cargas"
+End Sub
+
+Private Sub Terminar()
+    Application.ScreenUpdating = True
+    Application.DisplayAlerts = True
+End Sub
+
+' ------------------------------------------------------------------ configuracion y log
+Private Sub LeerConfig()
+    Dim f As String, st As Object, txt As String, lineas() As String, i As Long, l As String, p As Long
+    Set cfg = CreateObject("Scripting.Dictionary")
+    cfg.CompareMode = 1
+    cfg("dias") = "30"
+    cfg("salida") = "\\192.168.10.105\ada s.a\CARGAS DIARIAS.xlsx"
+    cfg("carpetaHR") = ""
+    cfg("horasHR") = "36"
+    f = ThisWorkbook.Path & "\config.ini"
+    If Dir(f) = "" Then Err.Raise vbObjectError + 1, , "Falta config.ini al lado de este libro (copiar config.ejemplo.ini y completarlo)."
+    Set st = CreateObject("ADODB.Stream")          ' lee UTF-8 (lo que guarda el Bloc de notas)
+    st.Type = 2: st.Charset = "utf-8": st.Open: st.LoadFromFile f
+    txt = st.ReadText: st.Close
+    lineas = Split(Replace(txt, vbCr, ""), vbLf)
+    For i = 0 To UBound(lineas)
+        l = Trim$(lineas(i))
+        If Len(l) > 0 And Left$(l, 1) <> "#" And Left$(l, 1) <> ";" Then
+            p = InStr(l, "=")
+            If p > 1 Then cfg(Trim$(Left$(l, p - 1))) = Trim$(Mid$(l, p + 1))
+        End If
+    Next
+    If Len(cfg("usuario")) = 0 Or Len(cfg("clave")) = 0 Then Err.Raise vbObjectError + 2, , "En config.ini faltan usuario o clave del robot."
+End Sub
+
+Private Sub Escribir(ByVal msg As String)
+    Dim n As Integer
+    Debug.Print msg
+    On Error Resume Next
+    n = FreeFile
+    Open ThisWorkbook.Path & "\excel-diario.log" For Append As #n
+    Print #n, Format$(Now, "dd/mm/yyyy hh:nn:ss") & " - " & msg
+    Close #n
+End Sub
+
+' ------------------------------------------------------------------ Firebase (REST)
+Private Function DocsUrl() As String
+    DocsUrl = "https://firestore.googleapis.com/v1/projects/" & PROYECTO & "/databases/(default)/documents"
+End Function
+
+Private Function Pedir(ByVal metodo As String, ByVal url As String, ByVal cuerpo As String, ByVal token As String, ByRef estado As Long) As String
+    Dim x As Object
+    Set x = CreateObject("MSXML2.XMLHTTP.6.0")       ' usa el proxy de Windows, como el navegador
+    x.Open metodo, url, False
+    x.setRequestHeader "Content-Type", "application/json; charset=utf-8"
+    x.setRequestHeader "Cache-Control", "no-cache"
+    x.setRequestHeader "Pragma", "no-cache"
+    If Len(token) > 0 Then x.setRequestHeader "Authorization", "Bearer " & token
+    If Len(cuerpo) > 0 Then x.send cuerpo Else x.send
+    estado = x.Status
+    Pedir = x.responseText
+End Function
+
+Private Function PedirOk(ByVal metodo As String, ByVal url As String, ByVal cuerpo As String, ByVal token As String) As String
+    Dim st As Long, r As String, j As Variant, m As String
+    r = Pedir(metodo, url, cuerpo, token, st)
+    If st < 200 Or st >= 300 Then
+        m = Left$(r, 300)
+        On Error Resume Next
+        Set j = ParseJson(r)
+        If IsObject(j) Then If j.Exists("error") Then m = j("error")("message")
+        On Error GoTo 0
+        Err.Raise vbObjectError + 10, , "Firebase respondio " & st & ": " & m
+    End If
+    PedirOk = r
+End Function
+
+' Inicia sesion: "robot" -> logins/robot dice con que cuenta entra; devuelve el token.
+Private Function Entrar(ByVal usuario As String, ByVal clave As String) As String
+    Dim mail As String, st As Long, r As String, j As Object
+    usuario = LCase$(Trim$(usuario))
+    If InStr(usuario, "@") > 0 Then mail = usuario Else mail = usuario & "@" & DOMINIO
+    r = Pedir("GET", DocsUrl() & "/logins/" & usuario, "", "", st)
+    If st = 200 Then
+        Set j = ParseJson(r)
+        If j.Exists("fields") Then If j("fields").Exists("email") Then mail = j("fields")("email")("stringValue")
+    End If
+    r = PedirOk("POST", "https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=" & API_KEY, _
+                "{""email"":" & JStr(LCase$(mail)) & ",""password"":" & JStr(clave) & ",""returnSecureToken"":true}", "")
+    Set j = ParseJson(r)
+    Entrar = j("idToken")
+End Function
+
+Private Function Filtro(ByVal campo As String, ByVal op As String, ByVal valorJson As String) As String
+    Filtro = "{""fieldFilter"":{""field"":{""fieldPath"":""" & campo & """},""op"":""" & op & """,""value"":" & valorJson & "}}"
+End Function
+
+' Todos los documentos de una coleccion (con filtro opcional), ya convertidos a Dictionary con "id".
+Private Function Consultar(ByVal token As String, ByVal coleccion As String, ByVal donde As String) As Collection
+    Dim cuerpo As String, r As String, resp As Variant, it As Variant, doc As Object, d As Object, nom As String
+    Dim res As New Collection
+    cuerpo = "{""structuredQuery"":{""from"":[{""collectionId"":""" & coleccion & """}]"
+    If Len(donde) > 0 Then cuerpo = cuerpo & ",""where"":" & donde
+    cuerpo = cuerpo & "}}"
+    r = PedirOk("POST", DocsUrl() & ":runQuery", cuerpo, token)
+    Set resp = ParseJson(r)
+    For Each it In resp
+        If it.Exists("document") Then
+            Set doc = it("document")
+            If doc.Exists("fields") Then Set d = FsCampos(doc("fields")) Else Set d = NuevoDict()
+            nom = doc("name")
+            Poner d, "id", Mid$(nom, InStrRev(nom, "/") + 1)
+            res.Add d
+        End If
+    Next
+    Set Consultar = res
+End Function
+
+Private Function UnirPorId(ByVal a As Collection, ByVal b As Collection) As Collection
+    Dim vistos As Object, res As New Collection, x As Variant
+    Set vistos = NuevoDict()
+    For Each x In a
+        If Not vistos.Exists(x("id")) Then vistos.Add x("id"), True: res.Add x
+    Next
+    For Each x In b
+        If Not vistos.Exists(x("id")) Then vistos.Add x("id"), True: res.Add x
+    Next
+    Set UnirPorId = res
+End Function
+
+' Valores de Firestore -> VBA (texto, numero, booleano, Null, Dictionary, Collection).
+Private Function FsCampos(ByVal campos As Object) As Object
+    Dim d As Object, k As Variant
+    Set d = NuevoDict()
+    For Each k In campos.Keys
+        Poner d, CStr(k), FsValor(campos(k))
+    Next
+    Set FsCampos = d
+End Function
+
+Private Function FsValor(ByVal v As Object) As Variant
+    Dim c As Collection, e As Variant
+    If v.Exists("stringValue") Then
+        FsValor = v("stringValue")
+    ElseIf v.Exists("integerValue") Then
+        FsValor = CDbl(Val(v("integerValue")))
+    ElseIf v.Exists("doubleValue") Then
+        FsValor = CDbl(v("doubleValue"))
+    ElseIf v.Exists("booleanValue") Then
+        FsValor = CBool(v("booleanValue"))
+    ElseIf v.Exists("timestampValue") Then
+        FsValor = MsDesdeIso(v("timestampValue"))
+    ElseIf v.Exists("mapValue") Then
+        If v("mapValue").Exists("fields") Then Set FsValor = FsCampos(v("mapValue")("fields")) Else Set FsValor = NuevoDict()
+    ElseIf v.Exists("arrayValue") Then
+        Set c = New Collection
+        If v("arrayValue").Exists("values") Then
+            For Each e In v("arrayValue")("values")
+                c.Add FsValor(e)
+            Next
+        End If
+        Set FsValor = c
+    Else
+        FsValor = Null
+    End If
+End Function
+
+Private Function MsDesdeIso(ByVal s As String) As Double   ' "2026-12-02T15:04:05.123Z" -> milisegundos
+    Dim f As Date
+    f = DateSerial(CInt(Left$(s, 4)), CInt(Mid$(s, 6, 2)), CInt(Mid$(s, 9, 2))) + _
+        TimeSerial(CInt(Mid$(s, 12, 2)), CInt(Mid$(s, 15, 2)), CInt(Mid$(s, 18, 2)))
+    MsDesdeIso = Round((f - DateSerial(1970, 1, 1)) * 86400000#, 0)
+End Function
+
+Private Function FsDoble(ByVal v As Variant) As String
+    If IsNull(v) Then FsDoble = "{""nullValue"":null}" Else FsDoble = "{""doubleValue"":" & NumJson(CDbl(v)) & "}"
+End Function
+
+Private Function FsEntero(ByVal v As Variant) As String
+    If IsNull(v) Then FsEntero = "{""nullValue"":null}" Else FsEntero = "{""integerValue"":""" & Format$(v, "0") & """}"
+End Function
+
+Private Function FsTexto(ByVal s As String) As String
+    FsTexto = "{""stringValue"":" & JStr(s) & "}"
+End Function
+
+' ------------------------------------------------------------------ planilla de HR recibidas
+' Sube la planilla mas nueva de carpetaHR si es de las ultimas horasHR horas. Devuelve cuantas subio (-1 = ninguna).
+Private Function SubirPlanillaHR(ByVal token As String) As Long
+    Dim carpeta As String, n As String, f As String, mejor As String, t As Date, tMejor As Date
+    Dim wb As Workbook, ws As Worksheet, datos As Variant, recs As Collection, r As Variant
+    Dim cuerpo As String, cuenta As Long, lote As Long
+    SubirPlanillaHR = -1
+    On Error GoTo FalloHR
+    carpeta = cfg("carpetaHR")
+    If Len(carpeta) = 0 Then Exit Function
+    If Right$(carpeta, 1) = "\" Then carpeta = Left$(carpeta, Len(carpeta) - 1)
+    If Dir(carpeta, vbDirectory) = "" Then Escribir "Aviso: no encuentro la carpeta de HR " & carpeta: Exit Function
+    n = Dir(carpeta & "\Planilla_HR_recibidas*.xlsx")
+    Do While Len(n) > 0
+        If Left$(n, 2) <> "~$" Then
+            t = FileDateTime(carpeta & "\" & n)
+            If mejor = "" Or t > tMejor Then mejor = n: tMejor = t
+        End If
+        n = Dir()
+    Loop
+    If mejor = "" Then Escribir "Aviso: no hay ninguna Planilla_HR_recibidas*.xlsx en " & carpeta: Exit Function
+    If (Now - tMejor) * 24 > CDbl(cfg("horasHR")) Then
+        Escribir "Aviso: la planilla mas nueva (" & mejor & ") tiene mas de " & cfg("horasHR") & " hs: no se sube."
+        Exit Function
+    End If
+    f = carpeta & "\" & mejor
+    Set wb = Workbooks.Open(Filename:=f, UpdateLinks:=0, ReadOnly:=True, AddToMru:=False)
+    On Error Resume Next
+    Set ws = wb.Worksheets("Planilla")
+    On Error GoTo 0
+    On Error GoTo FalloHR
+    If ws Is Nothing Then Set ws = wb.Worksheets(1)
+    With ws.UsedRange
+        datos = ws.Range(ws.Cells(1, 1), ws.Cells(.Row + .Rows.Count - 1, .Column + .Columns.Count - 1)).Value
+    End With
+    wb.Close SaveChanges:=False: Set wb = Nothing
+    Set recs = LeerPlanillaHR(datos)
+
+    ' commit de a 400 escrituras (Firestore acepta hasta 500)
+    For Each r In recs
+        If lote = 0 Then cuerpo = "{""writes"":[" Else cuerpo = cuerpo & ","
+        cuerpo = cuerpo & "{""update"":{""name"":""projects/" & PROYECTO & "/databases/(default)/documents/recepciones/" & r("id") & """,""fields"":{" & _
+            """fecha"":" & FsTexto(r("fecha")) & ",""embarque"":" & FsTexto(r("embarque")) & ",""fletero"":" & FsTexto(r("fletero")) & _
+            ",""valor"":" & FsDoble(r("valor")) & ",""remitos"":" & FsEntero(r("remitos")) & _
+            ",""subida"":{""integerValue"":""" & Format$((Now - DateSerial(1970, 1, 1)) * 86400000#, "0") & """}}}}"
+        lote = lote + 1: cuenta = cuenta + 1
+        If lote = 400 Then PedirOk "POST", DocsUrl() & ":commit", cuerpo & "]}", token: lote = 0
+    Next
+    If lote > 0 Then PedirOk "POST", DocsUrl() & ":commit", cuerpo & "]}", token
+    Escribir "HR subida: " & mejor & " (" & cuenta & " recepciones)."
+    SubirPlanillaHR = cuenta
+    Exit Function
+FalloHR:
+    Escribir "Aviso: no se pudo subir la planilla de HR (" & Err.Description & "). Se genera el Excel igual."
+    If Not wb Is Nothing Then wb.Close SaveChanges:=False
+    SubirPlanillaHR = -1
+End Function
+
+' Copia de leerPlanillaHR (js/cruce.js): columnas Fecha / N EMBARQUE / Fletero / Valor / Cant. remitos.
+Private Function LeerPlanillaHR(ByVal datos As Variant) As Collection
+    Dim res As New Collection, r As Long
+    Dim cFe As Long, cEm As Long, cFl As Long, cVa As Long, cRe As Long
+    Dim fecha As String, emb As String, d As Object
+    cFe = Columna(datos, Array("FECHA")): cEm = Columna(datos, Array("EMBARQUE", "HM"))
+    cFl = Columna(datos, Array("FLETERO")): cVa = Columna(datos, Array("VALOR")): cRe = Columna(datos, Array("REMITO"))
+    If cFe = 0 Or cEm = 0 Or cFl = 0 Then Err.Raise vbObjectError + 20, , "La planilla de HR no tiene las columnas Fecha / N EMBARQUE / Fletero."
+    For r = LBound(datos, 1) + 1 To UBound(datos, 1)
+        fecha = AFecha(datos(r, cFe))
+        emb = Trim$(CStr(datos(r, cEm) & ""))
+        If Len(fecha) > 0 And Len(emb) > 0 Then
+            Set d = NuevoDict()
+            d("id") = Replace(Norm(emb), " ", "-")
+            d("fecha") = fecha
+            d("embarque") = emb
+            d("fletero") = Trim$(CStr(datos(r, cFl) & ""))
+            d("valor") = Null: d("remitos") = Null
+            If cVa > 0 Then If EsNumero(datos(r, cVa)) Then d("valor") = CDbl(datos(r, cVa))
+            If cRe > 0 Then If EsNumero(datos(r, cRe)) Then d("remitos") = CDbl(datos(r, cRe))
+            res.Add d
+        End If
+    Next
+    Set LeerPlanillaHR = res
+End Function
+
+Private Function Columna(ByVal datos As Variant, ByVal claves As Variant) As Long
+    Dim c As Long, k As Variant, h As String
+    For c = LBound(datos, 2) To UBound(datos, 2)
+        h = Norm(CStr(datos(LBound(datos, 1), c) & ""))
+        For Each k In claves
+            If InStr(h, k) > 0 Then Columna = c: Exit Function
+        Next
+    Next
+End Function
+
+Private Function EsNumero(ByVal v As Variant) As Boolean
+    Select Case VarType(v)
+        Case vbDouble, vbSingle, vbInteger, vbLong, vbCurrency, vbDecimal: EsNumero = True
+    End Select
+End Function
+
+' Fecha de una celda (fecha, numero de serie o texto dd/mm/aaaa) -> "aaaa-mm-dd".
+Private Function AFecha(ByVal v As Variant) As String
+    Dim s As String, p() As String
+    If VarType(v) = vbDate Then AFecha = Format$(v, "yyyy-mm-dd"): Exit Function
+    If EsNumero(v) Then
+        If v > 20000 And v < 80000 Then AFecha = Format$(CDate(Round(v, 0)), "yyyy-mm-dd")
+        Exit Function
+    End If
+    s = Trim$(CStr(v & ""))
+    If s Like "####-##-##*" Then AFecha = Left$(s, 10): Exit Function
+    p = Split(Replace(s, "-", "/"), "/")
+    If UBound(p) >= 2 Then
+        If IsNumeric(p(0)) And IsNumeric(p(1)) And IsNumeric(Left$(p(2), 4)) Then
+            If Len(Left$(p(2), 4)) = 2 Then p(2) = "20" & p(2)
+            AFecha = Format$(DateSerial(CInt(Left$(p(2), 4)), CInt(p(1)), CInt(p(0))), "yyyy-mm-dd")
+        End If
+    End If
+End Function
+
+' ------------------------------------------------------------------ cruce (copia de js/cruce.js + js/reporte.js)
+' Lugares: los dos fijos + los de la base. Se cruza con la planilla de HR: ADA CTES y los de zona "cli".
+Private Function TodosLugares(ByVal lugaresCol As Collection) As Collection
+    Dim res As New Collection, l As Variant, d As Object
+    Set d = NuevoDict(): d("id") = "repartoada": d("nombre") = "REPARTO ADA": d("cruza") = False: res.Add d
+    Set d = NuevoDict(): d("id") = "adactes": d("nombre") = "ADA CTES": d("cruza") = True: res.Add d
+    For Each l In lugaresCol
+        Set d = NuevoDict(): d("id") = l("id"): d("nombre") = Txt(l, "nombre"): d("cruza") = (Txt(l, "zona") = "cli"): res.Add d
+    Next
+    Set TodosLugares = res
+End Function
+
+' Un renglon por tramo: id, viaje, tramo, n, fecha, fletero, destinos, embarque, creada.
+Private Function TramosPlanos(ByVal viajes As Collection) As Collection
+    Dim res As New Collection, v As Variant, t As Variant, n As Long, x As Object
+    For Each v In viajes
+        n = 0
+        If Not Obj(v, "tramos") Is Nothing Then
+            For Each t In v("tramos")
+                Set x = NuevoDict()
+                x("id") = Txt(v, "id") & ":" & Txt(t, "id")
+                Set x("viaje") = v: Set x("tramo") = t
+                x("n") = n: x("fecha") = Txt(t, "fecha"): x("fletero") = Txt(v, "fletero")
+                Set x("destinos") = Lista(t, "destinos")
+                x("embarque") = Txt(t, "embarque")
+                x("creada") = Num(v, "creada") + n
+                res.Add x
+                n = n + 1
+            Next
+        End If
+    Next
+    Set TramosPlanos = res
+End Function
+
+Private Function DesdeCuando(ByVal t As Object) As String
+    Dim e As Object
+    DesdeCuando = Txt(t, "fecha")
+    Set e = Obj(t, "entrega")
+    If Not e Is Nothing Then If Txt(e, "fecha") > Txt(t, "fecha") Then DesdeCuando = Txt(e, "fecha")
+End Function
+
+' Devuelve Dictionary: porCarga (id de tramo -> estado...) y sobrantes (HR sin viaje).
+Private Function CalcularCruce(ByVal viajes As Collection, ByVal recsIn As Collection, ByVal fleteros As Collection, _
+                               ByVal lugaresCol As Collection, ByVal hoyS As String) As Object
+    Dim destCruza As Object, l As Variant, recs As New Collection, r As Variant, rr As Object
+    Dim hasta As String, desde As String, ref As String, porCarga As Object, usadas As Object
+    Dim cargas As Collection, aCruzar() As Object, nA As Long, c As Variant, ds As Collection, todoNo As Boolean, dd As Variant
+    Dim i As Long, j As Long, tmp As Object, d As Long, md As Long, mejor As Object, ok As Boolean, p As Object
+    Dim res As Object, sob As New Collection, v As Variant, t As Object, rec As Object, e As Object
+
+    Set destCruza = NuevoDict()
+    For Each l In TodosLugares(lugaresCol)
+        destCruza(l("id")) = l("cruza")
+    Next
+    hasta = "": desde = "9999-99-99"
+    For Each r In recsIn
+        If Len(Txt(r, "fecha")) > 0 Then
+            Set rr = r
+            Set rr("_nums") = NumerosEmbarque(Txt(r, "embarque"))
+            rr("_flet") = FleteroDe(Txt(r, "fletero"), fleteros)
+            recs.Add rr
+            If rr("fecha") > hasta Then hasta = rr("fecha")
+            If rr("fecha") < desde Then desde = rr("fecha")
+        End If
+    Next
+    If Len(hasta) > 0 And hasta < hoyS Then ref = hasta Else ref = hoyS
+
+    Set porCarga = NuevoDict(): Set usadas = NuevoDict()
+    Set cargas = TramosPlanos(viajes)
+    ReDim aCruzar(1 To cargas.Count + 1)
+    For Each c In cargas
+        Set ds = c("destinos")
+        todoNo = ds.Count > 0
+        For Each dd In ds
+            If Not destCruza.Exists(dd) Then
+                todoNo = False
+            ElseIf destCruza(dd) <> False Then
+                todoNo = False
+            End If
+        Next
+        If todoNo Then
+            Set p = NuevoDict(): p("estado") = "noaplica": Set p("recepciones") = New Collection
+            Set porCarga(c("id")) = p
+        Else
+            Set c("_nums") = NumerosEmbarque(c("embarque"))
+            nA = nA + 1: Set aCruzar(nA) = c
+        End If
+    Next
+    ' orden por fecha + creada (como la app)
+    For i = 2 To nA
+        Set tmp = aCruzar(i): j = i - 1
+        Do While j >= 1
+            If StrComp(aCruzar(j)("fecha") & CStr(aCruzar(j)("creada")), tmp("fecha") & CStr(tmp("creada")), vbBinaryCompare) <= 0 Then Exit Do
+            Set aCruzar(j + 1) = aCruzar(j): j = j - 1
+        Loop
+        Set aCruzar(j + 1) = tmp
+    Next
+
+    ' 1) por numero de embarque (exacto)
+    For i = 1 To nA
+        Set c = aCruzar(i)
+        If c("_nums").Count > 0 Then
+            For Each r In recs
+                If Not usadas.Exists(r("id")) Then
+                    d = Dias(c("fecha"), r("fecha"))
+                    If d >= -1 And d <= VENTANA_EMBARQUE Then
+                        If Interseca(r("_nums"), c("_nums")) Then Asignar porCarga, usadas, c, r, "embarque"
+                    End If
+                End If
+            Next
+        End If
+    Next
+    ' 2) por transporte + fecha: la recepcion mas cercana posterior a la carga
+    For i = 1 To nA
+        Set c = aCruzar(i)
+        If Not porCarga.Exists(c("id")) And Len(c("fletero")) > 0 Then
+            Set mejor = Nothing: md = 1000000000
+            For Each r In recs
+                If Not usadas.Exists(r("id")) And r("_flet") = c("fletero") Then
+                    d = Dias(c("fecha"), r("fecha"))
+                    If d >= 0 And d <= VENTANA_FLETERO Then
+                        ok = True
+                        If c("_nums").Count > 0 And r("_nums").Count > 0 Then ok = Interseca(r("_nums"), c("_nums"))
+                        If ok And d < md Then md = d: Set mejor = r
+                    End If
+                End If
+            Next
+            If Not mejor Is Nothing Then Asignar porCarga, usadas, c, mejor, "fletero"
+        End If
+    Next
+    ' estados
+    For i = 1 To nA
+        Set c = aCruzar(i)
+        If porCarga.Exists(c("id")) Then
+            Set p = porCarga(c("id"))
+            md = 1000000000
+            For Each r In p("recepciones")
+                d = Dias(c("fecha"), r("fecha")): If d < md Then md = d
+            Next
+            p("dias") = md
+            p("estado") = IIf(md * 24 <= LIMITE_HS, "visado", "demora")
+        Else
+            Set p = NuevoDict(): Set p("recepciones") = New Collection
+            If recs.Count > 0 And c("fecha") < desde Then
+                p("estado") = "sindatos"
+            Else
+                d = Dias(c("fecha"), ref): p("dias") = d
+                If d * 24 <= LIMITE_HS Then
+                    p("estado") = "pendiente"
+                ElseIf d <= DIAS_SIN_RECEP Then
+                    p("estado") = "demorado"
+                Else
+                    p("estado") = "sinrecepcion"
+                End If
+            End If
+            Set porCarga(c("id")) = p
+        End If
+    Next
+    For Each r In recs
+        If Not usadas.Exists(r("id")) Then sob.Add r
+    Next
+
+    ' "Cerrar viaje" (recepcion en ADA a mano) y "Entregado" (entrega directa a cliente)
+    For Each v In viajes
+        Set rec = Obj(v, "recepcion")
+        If Not rec Is Nothing And Not Obj(v, "tramos") Is Nothing Then
+            If Len(Txt(rec, "fecha")) > 0 And v("tramos").Count > 0 Then
+                Set t = v("tramos")(v("tramos").Count)
+                ok = True
+                If porCarga.Exists(Txt(v, "id") & ":" & Txt(t, "id")) Then
+                    Set p = porCarga(Txt(v, "id") & ":" & Txt(t, "id"))
+                    If p("estado") = "visado" Or p("estado") = "demora" Then ok = False
+                End If
+                If ok Then
+                    d = Dias(DesdeCuando(t), Txt(rec, "fecha")): If d < 0 Then d = 0
+                    Set p = NuevoDict()
+                    p("estado") = IIf(d * 24 <= LIMITE_HS, "visado", "demora"): p("dias") = d: p("via") = "manual"
+                    Set p("recepciones") = New Collection
+                    Set rr = NuevoDict(): rr("embarque") = IIf(Len(Txt(rec, "hr")) > 0, Txt(rec, "hr"), "s/n"): rr("fecha") = Txt(rec, "fecha")
+                    p("recepciones").Add rr
+                    Set porCarga(Txt(v, "id") & ":" & Txt(t, "id")) = p
+                End If
+            End If
+        End If
+    Next
+    For Each v In viajes
+        If Not Obj(v, "tramos") Is Nothing Then
+            For Each t In v("tramos")
+                Set e = Obj(t, "entrega")
+                If Not e Is Nothing Then
+                    If Len(Txt(e, "fecha")) > 0 Then
+                        If porCarga.Exists(Txt(v, "id") & ":" & Txt(t, "id")) Then
+                            Set p = porCarga(Txt(v, "id") & ":" & Txt(t, "id"))
+                        Else
+                            Set p = NuevoDict(): Set p("recepciones") = New Collection
+                            Set porCarga(Txt(v, "id") & ":" & Txt(t, "id")) = p
+                        End If
+                        d = Dias(Txt(t, "fecha"), Txt(e, "fecha")): If d < 0 Then d = 0
+                        p("estado") = "entregado": p("dias") = d: Set p("entrega") = e
+                    End If
+                End If
+            Next
+        End If
+    Next
+
+    Set res = NuevoDict()
+    Set res("porCarga") = porCarga
+    Set res("sobrantes") = sob
+    Set CalcularCruce = res
+End Function
+
+Private Sub Asignar(ByVal porCarga As Object, ByVal usadas As Object, ByVal c As Object, ByVal r As Object, ByVal via As String)
+    Dim p As Object
+    usadas(r("id")) = True
+    If Not porCarga.Exists(c("id")) Then
+        Set p = NuevoDict(): Set p("recepciones") = New Collection: p("via") = via
+        Set porCarga(c("id")) = p
+    End If
+    porCarga(c("id"))("recepciones").Add r
+End Sub
+
+' Transporte del catalogo que corresponde a un nombre escrito de cualquier forma (copia de fleteroDe).
+Private Function FleteroDe(ByVal texto As String, ByVal fleteros As Collection) As String
+    Dim k As String, f As Variant, nombres As Collection, n As Variant, pal As Object, ps() As String
+    Dim w As Variant, todas As Boolean, largo As Long, cn As String
+    k = ClaveNombre(texto)
+    If Len(k) = 0 Then Exit Function
+    For Each f In fleteros
+        Set nombres = NombresDe(f)
+        For Each n In nombres
+            If ClaveNombre(CStr(n)) = k Then FleteroDe = f("id"): Exit Function
+        Next
+    Next
+    Set pal = NuevoDict()
+    For Each w In Split(k, " ")
+        pal(w) = True
+    Next
+    For Each f In fleteros
+        For Each n In NombresDe(f)
+            cn = ClaveNombre(CStr(n))
+            If Len(cn) > 0 Then
+                ps = Split(cn, " ")
+                todas = True
+                For Each w In ps
+                    If Not pal.Exists(w) Then todas = False: Exit For
+                Next
+                If todas And Len(cn) > largo Then FleteroDe = f("id"): largo = Len(cn)
+            End If
+        Next
+    Next
+End Function
+
+Private Function NombresDe(ByVal f As Object) As Collection
+    Dim c As New Collection, a As Variant
+    c.Add Txt(f, "nombre")
+    If Not Obj(f, "alias") Is Nothing Then
+        For Each a In f("alias")
+            c.Add CStr(a)
+        Next
+    End If
+    Set NombresDe = c
+End Function
+
+' ------------------------------------------------------------------ Excel de salida
+Private Function GuardarExcel(ByVal viajes As Collection, ByVal cruce As Object, ByVal fleteros As Collection, ByVal lugaresCol As Collection, _
+                              ByVal choferes As Collection, ByVal desde As String, ByVal destino As String) As Long
+    Dim nomF As Object, nomC As Object, nomL As Object, x As Variant, l As Variant
+    Dim filasT() As Object, n As Long, i As Long, j As Long, tmp As Object
+    Dim datos() As Variant, p As Object, r As Variant, s As String, k As Long
+    Dim wb As Workbook, ws As Worksheet, ws2 As Worksheet, sob As Collection, anchos As Variant, tmpF As String
+    Dim porCarga As Object, v As Object, t As Object
+
+    Set nomF = Nombres(fleteros): Set nomC = Nombres(choferes): Set nomL = Nombres(TodosLugares(lugaresCol))
+    Set porCarga = cruce("porCarga")
+
+    ' tramos desde "desde", de mas viejo a mas nuevo (la app lista al reves y exporta invertido)
+    ReDim filasT(1 To 1)
+    For Each x In TramosPlanos(viajes)
+        If x("fecha") >= desde Then n = n + 1: ReDim Preserve filasT(1 To n): Set filasT(n) = x
+    Next
+    For i = 2 To n
+        Set tmp = filasT(i): j = i - 1
+        Do While j >= 1
+            If filasT(j)("fecha") < tmp("fecha") Then Exit Do
+            If filasT(j)("fecha") = tmp("fecha") And filasT(j)("creada") <= tmp("creada") Then Exit Do
+            Set filasT(j + 1) = filasT(j): j = j - 1
+        Loop
+        Set filasT(j + 1) = tmp
+    Next
+
+    ReDim datos(0 To n, 1 To 14)
+    r = Array("FECHA", "TIPO", "TRANSPORTE", "CHOFER", "TRAMO", "ORIGEN", "DESTINO", "N" & ChrW(176) & " EMBARQUE", "OBSERVACION", _
+              "VISADO", "HR RECIBIDA", "FECHA RECEP.", "D" & ChrW(205) & "AS", "CARG" & ChrW(211))
+    For k = 1 To 14: datos(0, k) = r(k - 1): Next
+    For i = 1 To n
+        Set x = filasT(i): Set v = x("viaje"): Set t = x("tramo")
+        If porCarga.Exists(x("id")) Then Set p = porCarga(x("id")) Else Set p = NuevoDict(): Set p("recepciones") = New Collection
+        datos(i, 1) = AFechaExcel(x("fecha"))
+        datos(i, 2) = IIf(Txt(v, "tipo") = "ada", "ADA", IIf(Txt(v, "tipo") = "tercero", "Tercero", ""))
+        datos(i, 3) = Nombre(nomF, Txt(v, "fletero"))
+        datos(i, 4) = Nombre(nomC, Txt(v, "chofer"))
+        datos(i, 5) = (x("n") + 1) & "/" & v("tramos").Count
+        datos(i, 6) = Unir(nomL, Lista(t, "origenes"))
+        datos(i, 7) = Unir(nomL, Lista(t, "destinos"))
+        datos(i, 8) = Txt(t, "embarque")
+        datos(i, 9) = Txt(t, "aclaracion")
+        datos(i, 10) = TextoEstado(Txt(p, "estado"))
+        s = ""
+        For Each r In p("recepciones")
+            s = s & IIf(Len(s) > 0, " / ", "") & Txt(r, "embarque")
+        Next
+        datos(i, 11) = s
+        If Not Obj(p, "entrega") Is Nothing Then
+            datos(i, 12) = AFechaExcel(Txt(p("entrega"), "fecha"))
+        ElseIf p("recepciones").Count > 0 Then
+            datos(i, 12) = AFechaExcel(Txt(p("recepciones")(1), "fecha"))
+        Else
+            datos(i, 12) = Empty
+        End If
+        If Not Obj(p, "entrega") Is Nothing Or p("recepciones").Count > 0 Then datos(i, 13) = Num(p, "dias") Else datos(i, 13) = Empty
+        If Not Obj(v, "usuario") Is Nothing Then datos(i, 14) = Txt(v("usuario"), "nombre")
+    Next
+
+    Set wb = Workbooks.Add(xlWBATWorksheet)
+    Set ws = wb.Worksheets(1)
+    ws.Name = "Viajes"
+    ws.Columns(8).NumberFormat = "@"      ' N EMBARQUE y HR RECIBIDA como texto (no 6,1E+09)
+    ws.Columns(11).NumberFormat = "@"
+    ws.Range("A1").Resize(n + 1, 14).Value = datos
+    ws.Columns(1).NumberFormat = "dd/mm/yyyy"
+    ws.Columns(12).NumberFormat = "dd/mm/yyyy"
+    anchos = Array(12, 8, 20, 20, 6, 30, 30, 14, 36, 18, 16, 12, 6, 14)
+    For k = 1 To 14: ws.Columns(k).ColumnWidth = anchos(k - 1): Next
+
+    Set sob = cruce("sobrantes")
+    If sob.Count > 0 Then
+        Set ws2 = wb.Worksheets.Add(After:=ws)
+        ws2.Name = "HR sin viaje"
+        ReDim datos(0 To sob.Count, 1 To 5)
+        datos(0, 1) = "FECHA RECEP.": datos(0, 2) = "N" & ChrW(176) & " EMBARQUE": datos(0, 3) = "TRANSPORTE": datos(0, 4) = "VALOR": datos(0, 5) = "REMITOS"
+        i = 0
+        For Each r In sob
+            i = i + 1
+            datos(i, 1) = AFechaExcel(Txt(r, "fecha")): datos(i, 2) = Txt(r, "embarque"): datos(i, 3) = Txt(r, "fletero")
+            If EsNumero(r("valor")) Then datos(i, 4) = r("valor")
+            If EsNumero(r("remitos")) Then datos(i, 5) = r("remitos")
+        Next
+        ws2.Columns(2).NumberFormat = "@"
+        ws2.Range("A1").Resize(sob.Count + 1, 5).Value = datos
+        ws2.Columns(1).NumberFormat = "dd/mm/yyyy"
+    End If
+    ws.Activate
+
+    ' se guarda al lado y despues se reemplaza: nunca queda un Excel a medias en la carpeta compartida
+    tmpF = Left$(destino, Len(destino) - 5) & " (guardando).xlsx"
+    On Error Resume Next
+    If Dir(tmpF) <> "" Then Kill tmpF
+    On Error GoTo 0
+    wb.SaveAs Filename:=tmpF, FileFormat:=51     ' xlOpenXMLWorkbook
+    wb.Close SaveChanges:=False
+    On Error Resume Next
+    If Dir(destino) <> "" Then Kill destino
+    If Err.Number <> 0 Then
+        Err.Clear: Kill tmpF
+        On Error GoTo 0
+        Err.Raise vbObjectError + 30, , "No se pudo reemplazar """ & destino & """ (" & ChrW(191) & "est" & ChrW(225) & " abierto en Excel?)."
+    End If
+    On Error GoTo 0
+    Name tmpF As destino
+    GuardarExcel = n
+End Function
+
+Private Function TextoEstado(ByVal e As String) As String
+    Select Case e
+        Case "visado": TextoEstado = "Visado"
+        Case "demora": TextoEstado = "Visado con demora"
+        Case "pendiente": TextoEstado = "En viaje"
+        Case "demorado": TextoEstado = "Demorado"
+        Case "sinrecepcion": TextoEstado = "Sin recepci" & ChrW(243) & "n"
+        Case "entregado": TextoEstado = "Entregado"
+        Case "sindatos": TextoEstado = "Falta planilla HR"
+        Case "noaplica": TextoEstado = "No va a ADA"
+    End Select
+End Function
+
+Private Function Nombres(ByVal c As Collection) As Object
+    Dim d As Object, x As Variant
+    Set d = NuevoDict()
+    For Each x In c
+        d(Txt(x, "id")) = Txt(x, "nombre")
+    Next
+    Set Nombres = d
+End Function
+
+Private Function Nombre(ByVal d As Object, ByVal id As String) As String
+    If d.Exists(id) Then Nombre = d(id)
+End Function
+
+Private Function Unir(ByVal d As Object, ByVal ids As Collection) As String
+    Dim i As Variant, s As String
+    For Each i In ids
+        If Len(Nombre(d, CStr(i))) > 0 Then s = s & IIf(Len(s) > 0, " + ", "") & Nombre(d, CStr(i))
+    Next
+    Unir = s
+End Function
+
+Private Function AFechaExcel(ByVal s As String) As Variant
+    If Len(s) >= 10 Then AFechaExcel = DateSerial(CInt(Left$(s, 4)), CInt(Mid$(s, 6, 2)), CInt(Mid$(s, 9, 2))) Else AFechaExcel = Empty
+End Function
+
+' ------------------------------------------------------------------ texto y fechas (copia de js/util.js)
+' Mayusculas, sin tildes, solo letras y numeros separados por un espacio.
+Private Function Norm(ByVal s As String) As String
+    Dim i As Long, c As Long, ch As String, r As String, prev As Boolean
+    For i = 1 To Len(s)
+        c = AscW(Mid$(s, i, 1)): If c < 0 Then c = c + 65536
+        Select Case c
+            Case 192 To 197, 224 To 229: ch = "A"
+            Case 200 To 203, 232 To 235: ch = "E"
+            Case 204 To 207, 236 To 239: ch = "I"
+            Case 210 To 214, 242 To 246: ch = "O"
+            Case 217 To 220, 249 To 252: ch = "U"
+            Case 209, 241: ch = "N"
+            Case 199, 231: ch = "C"
+            Case 221, 253, 255: ch = "Y"
+            Case 48 To 57: ch = ChrW(c)
+            Case 65 To 90: ch = ChrW(c)
+            Case 97 To 122: ch = ChrW(c - 32)
+            Case Else: ch = " "
+        End Select
+        If ch = " " Then
+            If Not prev And Len(r) > 0 Then r = r & " "
+            prev = True
+        Else
+            r = r & ch: prev = False
+        End If
+    Next
+    Norm = RTrim$(r)
+End Function
+
+' Clave de un nombre de transporte: palabras ordenadas, sin "TTE" ni relleno.
+Private Function ClaveNombre(ByVal s As String) As String
+    Dim w As Variant, ps() As String, n As Long, i As Long, j As Long, t As String
+    Const RELLENO As String = "|TTE|TRANSPORTE|TRANSP|EN|EL|DE|CAMION|FE|ERRATAS|"
+    s = Norm(s)
+    If Len(s) = 0 Then Exit Function
+    ReDim ps(1 To 1)
+    For Each w In Split(s, " ")
+        If Len(w) > 0 And InStr(RELLENO, "|" & w & "|") = 0 Then n = n + 1: ReDim Preserve ps(1 To n): ps(n) = w
+    Next
+    If n = 0 Then Exit Function
+    For i = 2 To n
+        t = ps(i): j = i - 1
+        Do While j >= 1
+            If StrComp(ps(j), t, vbBinaryCompare) <= 0 Then Exit Do
+            ps(j + 1) = ps(j): j = j - 1
+        Loop
+        ps(j + 1) = t
+    Next
+    ClaveNombre = Join(ps, " ")
+End Function
+
+' Numeros de embarque dentro de un texto ("278/5682", "CEPAS 6100005530"): los de CEPAS 61xxxxxxxx sin el 61.
+Private Function NumerosEmbarque(ByVal s As String) As Collection
+    Dim res As New Collection, i As Long, n As String, ch As String
+    s = s & " "
+    For i = 1 To Len(s)
+        ch = Mid$(s, i, 1)
+        If ch >= "0" And ch <= "9" Then
+            n = n & ch
+        Else
+            If Len(n) >= 3 Then
+                If Len(n) = 10 And Left$(n, 2) = "61" Then n = Mid$(n, 3)
+                Do While Left$(n, 1) = "0": n = Mid$(n, 2): Loop
+                If Len(n) >= 3 Then If Not Contiene(res, n) Then res.Add n
+            End If
+            n = ""
+        End If
+    Next
+    Set NumerosEmbarque = res
+End Function
+
+Private Function Contiene(ByVal c As Collection, ByVal s As String) As Boolean
+    Dim x As Variant
+    For Each x In c
+        If x = s Then Contiene = True: Exit Function
+    Next
+End Function
+
+Private Function Interseca(ByVal a As Collection, ByVal b As Collection) As Boolean
+    Dim x As Variant
+    For Each x In a
+        If Contiene(b, CStr(x)) Then Interseca = True: Exit Function
+    Next
+End Function
+
+Private Function FechaDe(ByVal s As String) As Date
+    FechaDe = DateSerial(CInt(Left$(s, 4)), CInt(Mid$(s, 6, 2)), CInt(Mid$(s, 9, 2)))
+End Function
+
+Private Function Dias(ByVal a As String, ByVal b As String) As Long
+    If Len(a) < 10 Or Len(b) < 10 Then Dias = 100000: Exit Function
+    Dias = CLng(FechaDe(b) - FechaDe(a))
+End Function
+
+Private Function SumarDias(ByVal s As String, ByVal n As Long) As String
+    SumarDias = Format$(FechaDe(s) + n, "yyyy-mm-dd")
+End Function
+
+' ------------------------------------------------------------------ ayudas para Dictionary
+Private Function NuevoDict() As Object
+    Set NuevoDict = CreateObject("Scripting.Dictionary")
+End Function
+
+Private Sub Poner(ByVal d As Object, ByVal k As String, ByVal v As Variant)
+    If d.Exists(k) Then d.Remove k
+    d.Add k, v
+End Sub
+
+Private Function Txt(ByVal d As Object, ByVal k As String) As String
+    If d.Exists(k) Then
+        If Not IsObject(d(k)) Then If Not IsNull(d(k)) Then Txt = CStr(d(k))
+    End If
+End Function
+
+Private Function Num(ByVal d As Object, ByVal k As String) As Double
+    If d.Exists(k) Then
+        If Not IsObject(d(k)) Then If IsNumeric(d(k)) Then Num = CDbl(d(k))
+    End If
+End Function
+
+Private Function Obj(ByVal d As Object, ByVal k As String) As Object
+    If d.Exists(k) Then If IsObject(d(k)) Then Set Obj = d(k)
+End Function
+
+Private Function Lista(ByVal d As Object, ByVal k As String) As Collection
+    Set Lista = Nothing
+    If d.Exists(k) Then If IsObject(d(k)) Then If TypeName(d(k)) = "Collection" Then Set Lista = d(k)
+    If Lista Is Nothing Then Set Lista = New Collection
+End Function
+
+' ------------------------------------------------------------------ JSON
+Private Function JStr(ByVal s As String) As String
+    Dim i As Long, c As Long, r As String
+    r = """"
+    For i = 1 To Len(s)
+        c = AscW(Mid$(s, i, 1)): If c < 0 Then c = c + 65536
+        Select Case c
+            Case 34: r = r & "\"""
+            Case 92: r = r & "\\"
+            Case 32 To 126: r = r & ChrW(c)
+            Case Else: r = r & "\u" & Right$("000" & Hex$(c), 4)
+        End Select
+    Next
+    JStr = r & """"
+End Function
+
+Private Function NumJson(ByVal x As Double) As String
+    NumJson = Trim$(Str$(x))      ' Str$ siempre usa punto decimal
+    If Left$(NumJson, 1) = "." Then NumJson = "0" & NumJson
+    If Left$(NumJson, 2) = "-." Then NumJson = "-0" & Mid$(NumJson, 2)
+End Function
+
+Private Function ParseJson(ByVal s As String) As Variant
+    Dim v As Variant
+    jsS = s: jsP = 1: jsBarra = 0
+    LeerValor v
+    If IsObject(v) Then Set ParseJson = v Else ParseJson = v
+End Function
+
+Private Sub Espacios()
+    Do While jsP <= Len(jsS)
+        Select Case Mid$(jsS, jsP, 1)
+            Case " ", vbTab, vbCr, vbLf: jsP = jsP + 1
+            Case Else: Exit Do
+        End Select
+    Loop
+End Sub
+
+Private Sub LeerValor(ByRef v As Variant)
+    Espacios
+    Select Case Mid$(jsS, jsP, 1)
+        Case "{": Set v = LeerObjeto()
+        Case "[": Set v = LeerLista()
+        Case """": v = LeerTexto()
+        Case "t": jsP = jsP + 4: v = True
+        Case "f": jsP = jsP + 5: v = False
+        Case "n": jsP = jsP + 4: v = Null
+        Case Else: v = LeerNumero()
+    End Select
+End Sub
+
+Private Function LeerObjeto() As Object
+    Dim d As Object, k As String, v As Variant, ch As String
+    Set d = NuevoDict()
+    jsP = jsP + 1: Espacios
+    If Mid$(jsS, jsP, 1) = "}" Then jsP = jsP + 1: Set LeerObjeto = d: Exit Function
+    Do
+        Espacios
+        k = LeerTexto()
+        Espacios: jsP = jsP + 1          ' :
+        LeerValor v
+        If d.Exists(k) Then d.Remove k
+        d.Add k, v
+        Espacios
+        ch = Mid$(jsS, jsP, 1): jsP = jsP + 1
+        If ch <> "," Then Exit Do
+    Loop
+    Set LeerObjeto = d
+End Function
+
+Private Function LeerLista() As Collection
+    Dim c As New Collection, v As Variant, ch As String
+    jsP = jsP + 1: Espacios
+    If Mid$(jsS, jsP, 1) = "]" Then jsP = jsP + 1: Set LeerLista = c: Exit Function
+    Do
+        LeerValor v
+        c.Add v
+        Espacios
+        ch = Mid$(jsS, jsP, 1): jsP = jsP + 1
+        If ch <> "," Then Exit Do
+    Loop
+    Set LeerLista = c
+End Function
+
+Private Function LeerTexto() As String
+    Dim r As String, q As Long
+    jsP = jsP + 1                        ' comilla de apertura
+    Do
+        q = InStr(jsP, jsS, """")
+        If jsBarra < jsP And jsBarra <> -1 Then
+            jsBarra = InStr(jsP, jsS, "\")
+            If jsBarra = 0 Then jsBarra = -1
+        End If
+        If jsBarra > 0 And jsBarra < q Then
+            r = r & Mid$(jsS, jsP, jsBarra - jsP)
+            Select Case Mid$(jsS, jsBarra + 1, 1)
+                Case "n": r = r & vbLf
+                Case "t": r = r & vbTab
+                Case "r": r = r & vbCr
+                Case "b": r = r & Chr$(8)
+                Case "f": r = r & Chr$(12)
+                Case "u": r = r & ChrW(CLng("&H" & Mid$(jsS, jsBarra + 2, 4))): jsBarra = jsBarra + 4
+                Case Else: r = r & Mid$(jsS, jsBarra + 1, 1)      ' \" \\ \/
+            End Select
+            jsP = jsBarra + 2
+        Else
+            r = r & Mid$(jsS, jsP, q - jsP)
+            jsP = q + 1
+            Exit Do
+        End If
+    Loop
+    LeerTexto = r
+End Function
+
+Private Function LeerNumero() As Double
+    Dim i As Long
+    i = jsP
+    Do While i <= Len(jsS)
+        If InStr("+-0123456789.eE", Mid$(jsS, i, 1)) = 0 Then Exit Do
+        i = i + 1
+    Loop
+    LeerNumero = Val(Mid$(jsS, jsP, i - jsP))
+    jsP = i
+End Function

@@ -1,32 +1,42 @@
-# Excel diario (CARGAS DIARIAS.xlsx)
+# Excel diario (CARGAS DIARIAS.xlsx) — macro de Excel
 
-Programa chico que corre en la PC del trabajo **de lunes a viernes a las 22:00** (Programador de tareas de Windows):
+Corre en la PC del trabajo **de lunes a viernes a las 22:00** (Programador de tareas de Windows), sin instalar
+nada ni permisos de administrador. Todo lo hace Excel (la conexión a internet también), así que el antivirus no
+frena ningún programa nuevo.
 
-1. Si en `E:\Usuario\Desktop\DAVID` está la planilla de HR recibidas de las últimas 36 hs, la sube a la app
+1. Entra a Firebase con el usuario **robot** (rol "Robot (Excel diario)").
+2. Si en `E:\Usuario\Desktop\DAVID` está la planilla de HR recibidas de las últimas 36 hs, la sube a la app
    (igual que el botón 📥 HR recibidas), así el visado queda al día.
-2. Guarda **Todos los viajes** de los últimos 30 días (y los que siguen abiertos) en
+3. Guarda **Todos los viajes** de los últimos 30 días (y los que siguen abiertos) en
    `\\192.168.10.105\ada s.a\CARGAS DIARIAS.xlsx`, con las mismas columnas que "Exportar a Excel"
    y la hoja "HR sin viaje". El mail automático lo toma de ahí.
 
-## Instalar (una sola vez, en la PC del trabajo) — sin permisos de administrador
-1. Publicar las reglas: Firebase → Firestore Database → Reglas → pegar `firestore.rules` del repo → Publicar
-   (es en el navegador, no se instala nada).
-2. En la app, ⚙️ Catálogos → Usuarios: crear el usuario **robot** con rol **Robot (Excel diario)**.
-3. En GitHub, **Code → Download ZIP** del repo. Del ZIP solo hace falta esta carpeta (`herramientas\diario`):
-   copiarla a tu usuario, por ejemplo `C:\Users\<tu-usuario>\GestionCargas`.
-4. **Node portable** (no se instala): en https://nodejs.org/en/download elegir **Windows · x64 · ZIP** (versión LTS),
-   descomprimirlo dentro de esa carpeta y renombrar la carpeta a `node` (tiene que quedar `node\node.exe`).
-5. Doble clic en `instalar.bat`: abre `config.json` para poner la contraseña del robot y programa la tarea
-   "Gestion de Cargas - Excel diario" con tu usuario (no pide administrador).
-6. Probar: doble clic en `ejecutar.bat` y mirar `excel-diario.log` (y que aparezca el Excel en la carpeta compartida).
+## Archivos
+- `CargasDiarias.bas`: la macro (se importa en un libro de Excel).
+- `ejecutar.vbs`: abre Excel sin mostrarlo, corre la macro y cierra (lo usa la tarea programada).
+- `instalar.bat`: crea `config.ini` y programa la tarea con tu usuario.
+- `config.ejemplo.ini`: modelo de `config.ini` (usuario y clave del robot, carpetas, días).
 
-El programa es un solo archivo, `excel-diario.cjs` (no hace falta `npm install`). Se rearma desde
-`excel-diario.mjs` con `npm install` + `npm run armar` dentro de esta carpeta, cuando cambia la app.
+## Instalar (una sola vez, en la PC del trabajo)
+1. En GitHub, **Code → Download ZIP**. Antes de descomprimir: clic derecho en el ZIP → Propiedades →
+   tildar **Desbloquear** → Aceptar (si no, Windows puede frenar el `.vbs`).
+   Copiar la carpeta `herramientas\diario` a tu usuario, por ejemplo `C:\Users\<tu-usuario>\GestionCargas`.
+2. Crear el libro con la macro:
+   - Abrir Excel → **Libro en blanco** → **Alt + F11** (editor de VBA).
+   - **Archivo → Importar archivo…** → elegir `CargasDiarias.bas` → cerrar el editor.
+   - **Guardar como** → tipo **Libro de Excel habilitado para macros (*.xlsm)** → nombre **CargasDiarias.xlsm**,
+     en esa misma carpeta. Cerrar Excel.
+3. Doble clic en `instalar.bat`: abre `config.ini` para poner la clave del robot (guardar y cerrar) y programa la
+   tarea "Gestion de Cargas - Excel diario".
+4. Probar: doble clic en `ejecutar.vbs` (tarda unos segundos, no muestra nada) y mirar `excel-diario.log` y que
+   aparezca el Excel en la carpeta compartida. También se puede correr a mano desde Excel: abrir
+   `CargasDiarias.xlsm` → Alt + F8 → **GenerarCargasDiarias** → Ejecutar (muestra un cartel al terminar).
 
 ## A tener en cuenta
-- La PC tiene que estar **prendida y con la sesión iniciada** a las 22 hs (la tarea corre con el usuario de Windows,
+- La PC tiene que estar **prendida y con la sesión iniciada** a las 22 hs (la tarea corre con tu usuario de Windows,
   que es el que tiene acceso a `\\192.168.10.105`).
-- Si `CARGAS DIARIAS.xlsx` está abierto en Excel a esa hora no se puede reemplazar: queda anotado en el log.
-- `config.json` (con la contraseña del robot) queda solo en esa PC; no se sube a GitHub.
-- Cambiar horario o días: Programador de tareas → "Gestion de Cargas - Excel diario". Cambiar carpeta, días hacia atrás
-  o dónde busca la planilla de HR: `config.json` (`salida`, `dias`, `carpetaHR`).
+- Si `CARGAS DIARIAS.xlsx` está abierto a esa hora no se puede reemplazar: queda anotado en el log.
+- `config.ini` (con la clave del robot) queda solo en esa PC; no se sube a GitHub.
+- Cambiar horario o días: Programador de tareas → "Gestion de Cargas - Excel diario".
+- El cruce con la planilla de HR es una copia de `js/cruce.js` y `js/reporte.js` de la app: si se cambia la regla
+  del visado en la app, hay que cambiarla también en `CargasDiarias.bas` (y volver a importarla).
