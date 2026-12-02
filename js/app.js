@@ -48,13 +48,18 @@ function tramosPlanos(viajes) {
 }
 const estadoTramo = (v, t) => S.cruce.porCarga[claveTramo(v, t)] || {};
 
-// Estado del viaje = el de su último tramo. Si el último tramo no va a ADA, está "en ruta".
+// El viaje termina solo cuando llega a base (ADA CTES): con "Cerrar viaje" o porque la planilla de HR lo visó.
+// Una entrega directa a cliente no lo cierra: el camión sigue y se le pueden agregar tramos.
+const vaABase = t => (t?.destinos || []).includes('adactes');
 function estadoViaje(v) {
   const t = v.tramos?.at(-1);
   if (!t) return 'enruta';
   const e = estadoTramo(v, t).estado;
-  if (e === 'noaplica') return v.cerrado ? 'terminado' : 'enruta';
-  if (v.cerrado && !['visado', 'demora', 'entregado'].includes(e)) return 'terminado';
+  if (v.cerrado) {
+    if (v.recepcion?.fecha) return dias(t.fecha, v.recepcion.fecha) * 24 <= LIMITE_HS ? 'visado' : 'demora';
+    return ['visado', 'demora'].includes(e) ? e : 'terminado';
+  }
+  if (e === 'noaplica' || e === 'entregado' || (['visado', 'demora'].includes(e) && !vaABase(t))) return 'enruta';
   return e;
 }
 const EST_VIAJE = {
@@ -199,9 +204,16 @@ function marcarEntregado(v, t) {
 // Un viaje cuyo último tramo ya llegó a ADA queda cerrado solo.
 function autoCerrar() {
   for (const v of S.viajes) {
-    if (v.cerrado || cerrando.has(v.id)) continue;
-    const e = estadoTramo(v, v.tramos?.at(-1) || {}).estado;
-    if (e === 'visado' || e === 'demora' || e === 'entregado') {
+    if (cerrando.has(v.id)) continue;
+    const t = v.tramos?.at(-1) || {};
+    const e = estadoTramo(v, t).estado;
+    // la versión anterior cerraba solo al entregar a un cliente: esos se reabren
+    if (v.cerrado && !v.recepcion?.fecha && !vaABase(t)) {
+      cerrando.add(v.id);
+      Datos.guardarViaje({ id: v.id, cerrado: false }, S.yo).catch(() => {}).finally(() => cerrando.delete(v.id));
+      continue;
+    }
+    if (!v.cerrado && vaABase(t) && (e === 'visado' || e === 'demora')) {
       cerrando.add(v.id);
       Datos.guardarViaje({ id: v.id, cerrado: true }, S.yo).catch(() => cerrando.delete(v.id));
     }
@@ -326,7 +338,7 @@ function pantallaInicio() {
     ayer: { ico: '📅', txt: 'Ayer', sub: fechaAr(ayer()), vacio: 'Ayer no se registró nada.',
       l: S.viajes.filter(v => (v.tramos || []).some(t => t.fecha === ayer())).sort(orden) },
     visados: { ico: '✅', txt: 'Cerrados', sub: 'últimos 7 días', vacio: 'Todavía no se cerró ningún viaje esta semana.',
-      l: S.viajes.filter(v => ['visado', 'demora', 'entregado'].includes(estadoViaje(v)) && v.ultima >= hace7).sort((a, b) => b.ultima.localeCompare(a.ultima)) },
+      l: S.viajes.filter(v => v.cerrado && (v.recepcion?.fecha || v.ultima) >= hace7).sort((a, b) => b.ultima.localeCompare(a.ultima)) },
   };
   const demorados = grupos.faltan.l.filter(v => ['demorado', 'sinrecepcion'].includes(estadoViaje(v))).length;
   const g = grupos[S.pestaña] || grupos.faltan;
