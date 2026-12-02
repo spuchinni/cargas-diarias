@@ -13,7 +13,7 @@ Programa chico que corre en la PC del trabajo **de lunes a viernes a las 22:00**
    (es en el navegador, no se instala nada).
 2. En la app, ⚙️ Catálogos → Usuarios: crear el usuario **robot** con rol **Robot (Excel diario)**.
 3. En GitHub, **Code → Download ZIP** del repo. Del ZIP solo hace falta esta carpeta (`herramientas\diario`):
-   copiarla a tu usuario, por ejemplo `C:\Users\<vos>\GestionCargas`.
+   copiarla a tu usuario, por ejemplo `C:\Users\<tu-usuario>\GestionCargas`.
 4. **Node portable** (no se instala): en https://nodejs.org/en/download elegir **Windows · x64 · ZIP** (versión LTS),
    descomprimirlo dentro de esa carpeta y renombrar la carpeta a `node` (tiene que quedar `node\node.exe`).
 5. Doble clic en `instalar.bat`: abre `config.json` para poner la contraseña del robot y programa la tarea
