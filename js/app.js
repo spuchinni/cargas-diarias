@@ -59,7 +59,8 @@ function estadoViaje(v) {
     if (v.recepcion?.fecha) return dias(t.fecha, v.recepcion.fecha) * 24 <= LIMITE_HS ? 'visado' : 'demora';
     return ['visado', 'demora'].includes(e) ? e : 'terminado';
   }
-  if (e === 'noaplica' || e === 'entregado' || (['visado', 'demora'].includes(e) && !vaABase(t))) return 'enruta';
+  // Abierto: "pendiente de recibir" solo si el último tramo viene a base; si no, está en ruta.
+  if (!vaABase(t) || e === 'noaplica') return 'enruta';
   return e;
 }
 const EST_VIAJE = {
@@ -333,7 +334,7 @@ function pantallaInicio() {
   const grupos = {
     faltan: { ico: '⏳', txt: 'Pendientes', sub: 'por recibir en ADA', vacio: 'Nada pendiente. 👍',
       l: abiertos.filter(v => ['pendiente', 'demorado', 'sinrecepcion', 'sindatos'].includes(estadoViaje(v))).sort(orden) },
-    ruta: { ico: '🛣️', txt: 'En ruta', sub: 'sin carga de vuelta', vacio: 'Ningún viaje en ruta.',
+    ruta: { ico: '🛣️', txt: 'En ruta', sub: 'todavía no vuelve a base', vacio: 'Ningún viaje en ruta.',
       l: abiertos.filter(v => estadoViaje(v) === 'enruta').sort(orden) },
     ayer: { ico: '📅', txt: 'Ayer', sub: fechaAr(ayer()), vacio: 'Ayer no se registró nada.',
       l: S.viajes.filter(v => (v.tramos || []).some(t => t.fecha === ayer())).sort(orden) },
@@ -583,7 +584,7 @@ function pantallaViaje() {
     try {
       await Datos.guardarViaje(viaje, S.yo);
       // al volver al inicio, mostrar la pestaña donde quedó el viaje
-      S.pestaña = tramos.at(-1).destinos.some(d => lugar(d)?.cruza) ? 'faltan' : 'ruta';
+      S.pestaña = vaABase(tramos.at(-1)) ? 'faltan' : 'ruta';
       aviso('Viaje guardado ✔');
       location.hash = 'inicio';
     } catch (er) { aviso('No se pudo guardar: ' + er.message, true); btn.disabled = false; }

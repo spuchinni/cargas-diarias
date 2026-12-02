@@ -9,7 +9,7 @@ Publicada en https://spuchinni.github.io/cargas-diarias/ (GitHub Pages) con Fire
 ## Cómo funciona
 - **Entrada**: usuario y contraseña (los encargados tienen un usuario corto, ej. `juan`; en Firebase
   queda como `juan@gestion-cargas.ada`). La sesión se cierra al cerrar la ventana.
-- **Inicio**: contadores (Pendientes · En ruta · Ayer · Cerrados en 7 días) que funcionan como
+- **Inicio**: contadores (Pendientes = último tramo va a ADA CTES · En ruta = todavía no vuelve a base · Ayer · Cerrados en 7 días) que funcionan como
   pestañas, y tarjetas de viaje que se abren al pasar el puntero (en el celular, tocándolas).
   Botón **➕ Nuevo viaje**; menú ☰ con el resto.
 - **Viaje** = tipo (ADA reparto / Tercero) + fletero + chofer + uno o más **tramos**
