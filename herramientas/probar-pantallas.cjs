@@ -123,6 +123,11 @@ const BASE = 'http://app.local/?demo';
   await p.goto(BASE + '#inicio'); await p.waitForSelector('.kpis'); await p.click('.kpi.k-visados');
   await p.click('.vcard >> nth=0'); await p.waitForTimeout(400); await foto('9-cel-inicio');
   await nuevo(); await foto('10-cel-nuevo');
+  // Enter pasa al campo siguiente
+  await p.focus('[name=fletero]');
+  const orden = [];
+  for (let k = 0; k < 4; k++) { await p.keyboard.press('Enter'); orden.push(await p.evaluate(() => document.activeElement.name || document.activeElement.closest('[data-campo]')?.dataset.campo || document.activeElement.tagName)); }
+  console.log('Enter recorre:', orden.join(' → '));
 
   console.log('Errores:', errores.length ? errores : 'ninguno');
   await b.close();

@@ -314,6 +314,21 @@ function pantallaInicio() {
   document.querySelectorAll('.kpi').forEach(b => (b.onclick = () => { S.pestaña = b.dataset.k; pantallaInicio(); }));
 }
 
+// Enter pasa al campo siguiente (como Tab). En el último campo, Enter hace lo de siempre (guardar / entrar).
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Enter' || e.shiftKey || e.ctrlKey || e.altKey || e.isComposing) return;
+  const el = e.target;
+  const f = el.closest?.('form');
+  if (!f || !el.matches('input, select') || ['checkbox', 'radio', 'submit', 'button'].includes(el.type)) return;
+  const campos = [...f.querySelectorAll('input, select, textarea')].filter(x =>
+    !x.disabled && x.offsetParent !== null && !['checkbox', 'radio', 'hidden', 'submit', 'button'].includes(x.type));
+  const i = campos.indexOf(el);
+  if (i < 0 || i === campos.length - 1) return;
+  e.preventDefault();
+  campos[i + 1].focus(); // al salir del campo, el navegador dispara su "change" solo
+  campos[i + 1].select?.();
+});
+
 document.addEventListener('click', async e => {
   const t = e.target.closest('.cerrar');
   if (t) { cerrarViaje(S.viajes.find(v => v.id === t.dataset.id)); return; }
