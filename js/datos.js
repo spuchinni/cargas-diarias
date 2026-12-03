@@ -97,7 +97,7 @@ async function crearFirebase() {
     // Crea el usuario con una segunda instancia de Firebase para no cerrar la sesión del administrador.
     // El administrador cambia nombre, rol o bloqueo de un usuario (no su contraseña).
     guardarUsuario: (uid, cambios) => F.setDoc(ref('usuarios', uid), limpio(cambios), { merge: true }),
-    // Nombre de usuario corto para entrar (ej. "fojeda" en vez de fojeda@adalogistica.com).
+    // Nombre de usuario corto para entrar (ej. "fojeda" en vez de juan@empresa.com).
     // mailCuenta = mail de la cuenta de Firebase (por si el perfil no lo tiene guardado).
     async cambiarUsuario(u, nuevo, mailCuenta) {
       const mail = u.email || mailCuenta;
@@ -121,7 +121,7 @@ async function crearFirebase() {
     // Contraseña nueva para otro usuario: Firebase no deja cambiarla sin servidor, así que se crea
     // una cuenta nueva (juan.r2@…) con esa contraseña, se copia el perfil y "juan" pasa a entrar con ella.
     // La cuenta vieja queda bloqueada. Vale también para los que entran con mail real
-    // (fojeda@adalogistica.com sigue entrando escribiendo ese mail).
+    // (juan@empresa.com sigue entrando escribiendo ese mail).
     async nuevaClave(u, pass) {
       const usuario = clave(u.usuario || deMail(u.email));
       const version = (u.version || 1) + 1;

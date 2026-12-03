@@ -941,7 +941,7 @@ function usuariosLista() {
 }
 
 // El administrador le da una contraseña nueva a otro usuario (sigue entrando con el mismo usuario).
-// Con qué entra: su usuario (juan) o su mail real (fojeda@adalogistica.com).
+// Con qué entra: su usuario (juan) o su mail real (juan@empresa.com).
 const usuarioDe = u => cortoDe(u) || mailDe(u) || '—';
 // Usuario corto (sin @) y mail real, si tiene.
 const cortoDe = u => { const c = u.usuario || deMail(u.email); return c && !c.includes('@') ? c : ''; };
