@@ -89,6 +89,7 @@ Private Sub LeerConfig()
     cfg("salida") = "\\192.168.10.105\ada s.a\CARGAS DIARIAS.xlsx"
     cfg("carpetaHR") = ""
     cfg("horasHR") = "36"
+    cfg("desdeHR") = "2026-11-23"          ' cruce con HR desde la ultima semana de noviembre (igual que la app)
     f = ThisWorkbook.Path & "\config.ini"
     If Dir(f) = "" Then Err.Raise vbObjectError + 1, , "Falta config.ini al lado de este libro (copiar config.ejemplo.ini y completarlo)."
     Set st = CreateObject("ADODB.Stream")          ' lee UTF-8 (lo que guarda el Bloc de notas)
@@ -773,7 +774,10 @@ Private Function GuardarExcel(ByVal viajes As Collection, ByVal cruce As Object,
     Loop
     ws.Outline.ShowLevels RowLevels:=1
 
-    Set sob = cruce("sobrantes")
+    Set sob = New Collection                ' HR sin viaje desde desdeHR
+    For Each x In cruce("sobrantes")
+        If x("fecha") >= cfg("desdeHR") Then sob.Add x
+    Next
     If sob.Count > 0 Then
         Set ws2 = wb.Worksheets.Add(After:=ws)
         ws2.Name = "HR sin viaje"
@@ -845,6 +849,7 @@ Private Function ContextoCruce(ByVal viajes As Collection, ByVal porCarga As Obj
     Next
     Set c("tramos") = tramos: Set c("recA") = recA
     c("primera") = primera                  ' primer tramo cargado en la app (las HR anteriores no tienen viaje)
+    c("desdeHR") = cfg("desdeHR")           ' las pestanas de HR y sus alertas van desde esta fecha
     Set c("nomF") = nomF: Set c("nomL") = nomL
     Set ContextoCruce = c
 End Function
@@ -867,18 +872,21 @@ End Sub
 
 ' Pestana "HR recibidas": la hoja Planilla de la planilla del sistema + el viaje de la app de cada HR.
 Private Sub HojaHRRecibidas(ByVal wb As Workbook, ByVal datos As Variant, ByVal ctx As Object, ByVal porCarga As Object)
-    Dim ws As Worksheet, salida() As Variant, f As Long, c As Long, nF As Long, nC As Long, cFe As Long, cEm As Long, fe As String, emb As String
+    Dim ws As Worksheet, salida() As Variant, f As Variant, c As Long, i As Long, nF As Long, nC As Long, cFe As Long, cEm As Long
+    Dim fe As String, emb As String, filas As Collection
     nF = UBound(datos, 1): nC = UBound(datos, 2)
     cFe = Columna(datos, Array("FECHA")): cEm = Columna(datos, Array("EMBARQUE", "HM"))
-    ReDim salida(1 To nF, 1 To nC + 4)
-    For f = 1 To nF
-        For c = 1 To nC: salida(f, c) = datos(f, c): Next
-    Next
+    Set filas = FilasDesde(datos, cFe, ctx("desdeHR"))  ' solo las HR desde desdeHR (sin la fila TOTAL)
+    ReDim salida(1 To filas.Count + 1, 1 To nC + 4)
+    For c = 1 To nC: salida(1, c) = datos(1, c): Next
     salida(1, nC + 1) = "TRANSPORTE (APP)": salida(1, nC + 2) = "FECHA CARGA": salida(1, nC + 3) = "TRAMO (APP)": salida(1, nC + 4) = "ESTADO (APP)"
-    For f = 2 To nF
+    i = 1
+    For Each f In filas
+        i = i + 1
+        For c = 1 To nC: salida(i, c) = datos(f, c): Next
         If cFe > 0 Then fe = AFecha(datos(f, cFe)) Else fe = ""
         If cEm > 0 Then emb = Trim$(CStr(datos(f, cEm) & "")) Else emb = ""
-        If Len(emb) > 0 And Len(fe) > 0 Then DatosViaje salida, f, nC + 1, Replace(Norm(emb), " ", "-"), fe, ctx, porCarga, True
+        If Len(emb) > 0 Then DatosViaje salida, i, nC + 1, Replace(Norm(emb), " ", "-"), fe, ctx, porCarga, True
     Next
     Set ws = wb.Worksheets.Add(After:=wb.Worksheets("Viajes"))      ' orden: Viajes, HR recibidas, Detalle, HR sin viaje
     ws.Name = "HR recibidas"
@@ -888,8 +896,8 @@ End Sub
 ' Pestana "Detalle costclie": el detalle de remitos de la planilla + el viaje de la app de su HM.
 Private Sub HojaDetalle(ByVal wb As Workbook, ByVal datos As Variant, ByVal nombre As String, ByVal recs As Collection, _
                         ByVal ctx As Object, ByVal porCarga As Object)
-    Dim ws As Worksheet, salida() As Variant, f As Long, c As Long, nF As Long, nC As Long, cHM As Long, cFe As Long
-    Dim numA As Object, r As Variant, nn As Variant, hm As Collection, fe As String, idR As String
+    Dim ws As Worksheet, salida() As Variant, f As Variant, c As Long, i As Long, nF As Long, nC As Long, cHM As Long, cFe As Long
+    Dim numA As Object, r As Variant, nn As Variant, hm As Collection, idR As String, filas As Collection
     Set numA = NuevoDict()                  ' numero de embarque / HM -> recepcion
     For Each r In recs
         For Each nn In NumerosEmbarque(r("embarque"))
@@ -898,25 +906,40 @@ Private Sub HojaDetalle(ByVal wb As Workbook, ByVal datos As Variant, ByVal nomb
     Next
     nF = UBound(datos, 1): nC = UBound(datos, 2)
     cHM = Columna(datos, Array("HM")): cFe = Columna(datos, Array("FECHA"))
-    ReDim salida(1 To nF, 1 To nC + 3)
-    For f = 1 To nF
-        For c = 1 To nC: salida(f, c) = datos(f, c): Next
-    Next
+    Set filas = FilasDesde(datos, cFe, ctx("desdeHR"))
+    ReDim salida(1 To filas.Count + 1, 1 To nC + 3)
+    For c = 1 To nC: salida(1, c) = datos(1, c): Next
     salida(1, nC + 1) = "TRANSPORTE (APP)": salida(1, nC + 2) = "TRAMO (APP)": salida(1, nC + 3) = "ESTADO (APP)"
-    If cHM > 0 Then
-        For f = 2 To nF
+    i = 1
+    For Each f In filas
+        i = i + 1
+        For c = 1 To nC: salida(i, c) = datos(f, c): Next
+        If cHM > 0 Then
             Set hm = NumerosEmbarque(CStr(datos(f, cHM) & ""))
-            If cFe > 0 Then fe = AFecha(datos(f, cFe)) Else fe = ""
-            If hm.Count > 0 And Len(fe) > 0 Then
+            If hm.Count > 0 Then
                 If numA.Exists(hm(1)) Then idR = numA(hm(1)) Else idR = ""
-                DatosViaje salida, f, nC + 1, idR, fe, ctx, porCarga, False
+                If cFe > 0 Then DatosViaje salida, i, nC + 1, idR, AFecha(datos(f, cFe)), ctx, porCarga, False
             End If
-        Next
-    End If
+        End If
+    Next
     Set ws = wb.Worksheets.Add(After:=wb.Worksheets("HR recibidas"))
     ws.Name = Left$(nombre, 31)
     HojaComoTabla ws, salida, "DetalleCostclie"
 End Sub
+
+' Numeros de fila (sin el encabezado) cuya fecha es desde "desde". Sin columna de fecha: todas las que tienen datos.
+Private Function FilasDesde(ByVal datos As Variant, ByVal cFe As Long, ByVal desde As String) As Collection
+    Dim res As New Collection, f As Long, fe As String
+    For f = LBound(datos, 1) + 1 To UBound(datos, 1)
+        If cFe > 0 Then
+            fe = AFecha(datos(f, cFe))
+            If Len(fe) > 0 And fe >= desde Then res.Add f
+        Else
+            res.Add f
+        End If
+    Next
+    Set FilasDesde = res
+End Function
 
 ' Escribe una matriz (fila 1 = encabezado) como tabla de Excel con encabezado fijo.
 Private Sub HojaComoTabla(ByVal ws As Worksheet, ByRef salida() As Variant, ByVal nombreTabla As String)
@@ -1055,16 +1078,16 @@ Private Sub HojaResumen(ByVal ws As Worksheet, ByVal viajes As Collection, ByVal
 
     ' alertas: HR recibidas sin viaje (desde que se usa la app)
     f = f + 1
-    Titulo ws, f, "Alertas: HR recibidas sin viaje registrado (desde el " & Format$(FechaDe(IIf(ctx("primera") = "9999-99-99", hoyS, ctx("primera"))), "dd/mm/yyyy") & ")"
+    Titulo ws, f, "Alertas: HR recibidas sin viaje registrado (desde el " & Format$(FechaDe(ctx("desdeHR")), "dd/mm/yyyy") & ")"
     n = 0
     For Each r In sob
-        If r("fecha") >= ctx("primera") Then n = n + 1
+        If r("fecha") >= ctx("desdeHR") Then n = n + 1
     Next
     ReDim tabla(0 To n, 1 To 5)
     tabla(0, 1) = "FECHA RECEP.": tabla(0, 2) = "N" & ChrW(176) & " EMBARQUE": tabla(0, 3) = "TRANSPORTE": tabla(0, 4) = "VALOR": tabla(0, 5) = "REMITOS"
     i = 0
     For Each r In sob
-        If r("fecha") >= ctx("primera") Then
+        If r("fecha") >= ctx("desdeHR") Then
             i = i + 1
             tabla(i, 1) = AFechaExcel(Txt(r, "fecha")): tabla(i, 2) = Txt(r, "embarque"): tabla(i, 3) = Txt(r, "fletero")
             If EsNumero(r("valor")) Then tabla(i, 4) = r("valor")

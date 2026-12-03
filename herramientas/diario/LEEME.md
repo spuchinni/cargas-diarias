@@ -26,7 +26,8 @@ frena ningún programa nuevo.
    - **HR sin viaje**.
 
    Las pestañas de HR salen de la planilla más nueva de la carpeta, aunque tenga más de 36 hs (en ese caso no se
-   sube a la app, solo se copia).
+   sube a la app, solo se copia). Las HR (y sus alertas) van **desde el 23/11/2026** (última semana de noviembre,
+   cuando se empezó a usar la app): se cambia con `desdeHR` en `config.ini`. En la app es `DESDE_HR` (js/semilla.js).
 
 ## Archivos
 - `CargasDiarias.bas`: la macro (se importa en un libro de Excel).

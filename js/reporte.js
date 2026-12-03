@@ -89,7 +89,7 @@ export function filasViajes(lista, cruce, n) {
 // Libro con formato (ExcelJS): hoja Viajes con encabezado fijo, autofiltro, bordes, filas alternadas por viaje y
 // los tramos agrupados debajo de su viaje (contraídos, botón +/- arriba); hoja "HR sin viaje" como tabla de Excel.
 // En Viajes no se usa una tabla de Excel (ListObject) porque las filas resumen y el agrupado no conviven bien con ella.
-export function libroExcelFormato(ExcelJS, lista, cruce, n) {
+export function libroExcelFormato(ExcelJS, lista, cruce, n, desdeHR = '') {
   const AZUL = 'FF215096', BANDA = 'FFEEF3F9', BORDE = { style: 'thin', color: { argb: 'FFD9DEE6' } };
   const filas = filasViajes(lista, cruce, n);
   const wb = new ExcelJS.Workbook();
@@ -114,7 +114,7 @@ export function libroExcelFormato(ExcelJS, lista, cruce, n) {
   ws.autoFilter = { from: { row: 1, column: 1 }, to: { row: Math.max(1, ws.rowCount), column: COLUMNAS.length } };
   ajustarColumnas(ws, [COLUMNAS, ...filas.map(f => f.valores)], COL_FECHAS);
 
-  const sob = cruce.sobrantes;
+  const sob = cruce.sobrantes.filter(r => !desdeHR || r.fecha >= desdeHR);
   if (sob.length) {
     const ws2 = wb.addWorksheet('HR sin viaje', { views: [{ state: 'frozen', ySplit: 1 }] });
     const cols = ['FECHA RECEP.', 'N° EMBARQUE', 'TRANSPORTE', 'VALOR', 'REMITOS'];

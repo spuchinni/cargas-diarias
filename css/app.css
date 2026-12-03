@@ -284,3 +284,5 @@ td.acciones .entregar { border-color: var(--ok); color: var(--ok); margin-bottom
 .fila-extra { display: grid; grid-template-columns: 1fr 1.6fr; gap: 0 12px; }
 .fila-extra.con-entrega { grid-template-columns: 1fr 1.6fr 200px; }
 @media (max-width: 760px) { .fila-extra, .fila-extra.con-entrega { grid-template-columns: 1fr; } }
+
+tr.sinviaje td { background: var(--mal2); }

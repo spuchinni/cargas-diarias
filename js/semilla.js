@@ -20,3 +20,7 @@ export const LUGARES_FIJOS = [
   { id: 'repartoada', nombre: 'REPARTO ADA', zona: 'ada', cruza: false, fijo: true },
   { id: 'adactes', nombre: 'ADA CTES', zona: 'ada', cruza: true, fijo: true },
 ];
+
+// El cruce con la planilla de HR se muestra desde acá (última semana de noviembre: antes no se usaba la app).
+// La macro del Excel diario tiene el mismo ajuste en config.ini (desdeHR).
+export const DESDE_HR = '2026-11-23';

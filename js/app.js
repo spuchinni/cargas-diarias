@@ -1,5 +1,5 @@
 import { Datos, DEMO, deMail } from './datos.js';
-import { ZONAS, TIPOS, LUGARES_FIJOS } from './semilla.js';
+import { ZONAS, TIPOS, LUGARES_FIJOS, DESDE_HR } from './semilla.js';
 import { leerPlanillaHR, ESTADOS, LIMITE_HS } from './cruce.js';
 import { claveTramo, tramosPlanos, todosLugares as lugaresCon, vaABase, desdeCuando, calcularCruce, libroExcelFormato } from './reporte.js';
 import { hoy, fechaAr, sumarDias, dias, norm, id as nuevoId } from './util.js';
@@ -669,7 +669,7 @@ function excelJS() {
 async function exportar(lista) {
   const b = $('#excel'); if (b) b.disabled = true;
   try {
-    const wb = libroExcelFormato(await excelJS(), lista, S.cruce, { fletero, chofer, lugares });
+    const wb = libroExcelFormato(await excelJS(), lista, S.cruce, { fletero, chofer, lugares }, DESDE_HR);
     const blob = new Blob([await wb.xlsx.writeBuffer()], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
     const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: `VIAJES_${hoy()}.xlsx` });
     document.body.appendChild(a); a.click(); a.remove();
@@ -690,9 +690,20 @@ function leerExcel(archivo) {
 }
 const filasDe = (wb, nombre) => XLSX.utils.sheet_to_json(wb.Sheets[nombre] || wb.Sheets[wb.SheetNames[0]], { header: 1, raw: true });
 
+// Recepción (id) -> tramo de la app al que la asignó el cruce.
+function recepcionATramo() {
+  const m = {};
+  for (const [k, p] of Object.entries(S.cruce.porCarga)) for (const r of p.recepciones || []) if (r.id) m[r.id] = k;
+  return m;
+}
+
 function pantallaHR() {
-  const sob = [...S.cruce.sobrantes].sort((a, b) => b.fecha.localeCompare(a.fecha));
-  const ultimas = [...S.recs].sort((a, b) => b.fecha.localeCompare(a.fecha)).slice(0, 15);
+  const sob = S.cruce.sobrantes.filter(r => r.fecha >= DESDE_HR).sort((a, b) => b.fecha.localeCompare(a.fecha));
+  const aTramo = recepcionATramo();
+  const tramos = Object.fromEntries(tramosPlanos(S.viajes).map(x => [x.id, x]));
+  const cruce = S.recs.filter(r => r.fecha >= DESDE_HR).sort((a, b) => b.fecha.localeCompare(a.fecha) || a.embarque.localeCompare(b.embarque))
+    .map(r => ({ r, x: tramos[aTramo[r.id]] }));
+  const conViaje = cruce.filter(c => c.x).length;
   $('#app').innerHTML = `
   <section class="tarjeta">
     <h2>Subir planilla de HR recibidas</h2>
@@ -702,11 +713,14 @@ function pantallaHR() {
     <p class="info">${S.cruce.hasta ? `Recepciones cargadas: <b>${S.recs.length}</b>, la última del <b>${fechaAr(S.cruce.hasta)}</b>.` : 'Todavía no hay recepciones cargadas.'}</p>
   </section>
   <details class="tarjeta" ${sob.length ? 'open' : ''}><summary><h2>⚠️ HR recibidas sin viaje registrado (${sob.length})</h2></summary>
-    <p class="info">Llegaron a ADA pero nadie las registró (o se registraron con otro transporte o fecha).
-      Las anteriores al primer viaje cargado en la app también aparecen acá.</p>
+    <p class="info">Llegaron a ADA desde el ${fechaAr(DESDE_HR)} pero nadie las registró (o se registraron con otro transporte o fecha).</p>
     ${sob.length ? tablaRecs(sob) : '<p class="vacio">Ninguna. Todo lo recibido tiene su viaje. 👍</p>'}
   </details>
-  <details class="tarjeta"><summary><h2>Últimas recepciones</h2></summary>${ultimas.length ? tablaRecs(ultimas) : '<p class="vacio">—</p>'}</details>`;
+  <details class="tarjeta" open><summary><h2>🔗 Cruce con la planilla de HR (${conViaje} de ${cruce.length} con viaje)</h2></summary>
+    <p class="info">Cada HR recibida desde el ${fechaAr(DESDE_HR)} con el viaje de la app que le corresponde
+      (por N° de embarque, o por transporte y fecha ≈).</p>
+    ${cruce.length ? tablaCruce(cruce) : '<p class="vacio">Todavía no hay recepciones desde esa fecha.</p>'}
+  </details>`;
   const subir = async archivo => {
     try {
       const wb = await leerExcel(archivo);
@@ -722,6 +736,19 @@ function pantallaHR() {
   z.ondragover = e => { e.preventDefault(); z.classList.add('encima'); };
   z.ondragleave = () => z.classList.remove('encima');
   z.ondrop = e => { e.preventDefault(); z.classList.remove('encima'); e.dataTransfer.files[0] && subir(e.dataTransfer.files[0]); };
+}
+
+function tablaCruce(l) {
+  return `<div class="tabla"><table><thead><tr><th>Fecha recep.</th><th>N° embarque</th><th>Transporte (planilla)</th><th>Valor</th><th>Remitos</th>
+    <th>Viaje en la app</th><th>Estado</th><th></th></tr></thead><tbody>` +
+    l.map(({ r, x }) => {
+      const p = x ? S.cruce.porCarga[x.id] || {} : {};
+      return `<tr class="${x ? '' : 'sinviaje'}"><td data-t="Fecha">${fechaAr(r.fecha)}</td><td data-t="Embarque">${h(r.embarque)}</td>
+        <td data-t="Transporte">${h(r.fletero)}</td><td data-t="Valor" class="num">${plata(r.valor)}</td><td data-t="Remitos" class="num">${h(r.remitos ?? '')}</td>
+        <td data-t="Viaje">${x ? `<b>${h(fletero(x.fletero))}</b> · ${fechaAr(x.fecha).slice(0, 5)}<small class="det">${h(lugares(x.tramo.origenes))} → ${h(lugares(x.tramo.destinos))}${p.via === 'fletero' ? ' <span class="nota" title="Cruzado por transporte y fecha (sin N° de embarque)">≈</span>' : ''}</small>` : '<span class="alerta">Sin viaje registrado</span>'}</td>
+        <td data-t="Estado">${x && ESTADOS[p.estado] ? `<span class="estado e-${p.estado}">${ESTADOS[p.estado].ico} ${ESTADOS[p.estado].txt}</span>` : ''}</td>
+        <td class="acciones">${x && !esRobot() ? `<a class="link" href="#viaje?id=${encodeURIComponent(x.viaje.id)}">Ver viaje</a>` : ''}</td></tr>`;
+    }).join('') + '</tbody></table></div>';
 }
 
 function tablaRecs(l) {
