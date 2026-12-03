@@ -305,3 +305,10 @@ tr.sinviaje td { background: var(--mal2); }
 .form-emb { margin-top: 4px; }
 .form-emb input { margin: 0; }
 @media (max-width: 760px) { .kpis { grid-template-columns: repeat(2, 1fr); } }
+
+/* facturación */
+.barra-fac { margin-top: 12px; }
+.barra-fac .primario { flex: 0 1 auto; }
+.ok-dif { color: var(--ok); }
+.fila3.fac { grid-template-columns: 1fr 1fr 1fr; }
+@media (max-width: 760px) { .fila3.fac { grid-template-columns: 1fr; } }

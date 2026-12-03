@@ -23,6 +23,16 @@ service cloud.firestore {
       allow write: if admin();
     }
 
+    // Facturación: carga las facturas de los transportes (y además lo mismo que un encargado).
+    function facturador() { return habilitado() && get(/databases/$(database)/documents/usuarios/$(request.auth.uid)).data.rol == 'facturacion'; }
+    match /facturas/{id} {
+      allow read: if habilitado();
+      allow create: if (admin() || facturador()) && request.resource.data.numero is string
+        && request.resource.data.hrs is list && request.resource.data.usuario.uid == request.auth.uid;
+      allow update: if (admin() || facturador()) && request.resource.data.hrs == resource.data.hrs;
+      allow delete: if admin() || (facturador() && resource.data.usuario.uid == request.auth.uid);
+    }
+
     // Recursos (fleteros, lugares, choferes): cualquier habilitado los agrega desde el viaje
     // y los corrige; borrar, solo el administrador.
     // El robot solo lee (y sube la planilla de HR): no carga viajes ni recursos.

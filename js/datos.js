@@ -81,6 +81,7 @@ async function crearFirebase() {
       return r.id;
     },
     borrarViaje: id => F.deleteDoc(ref('viajes', id)),
+    borrar: (col, id) => F.deleteDoc(ref(col, id)),
 
     escucharRecepciones(desde, cb, err) {
       return lista(F.query(F.collection(db, 'recepciones'), F.where('fecha', '>=', desde)), cb, err);
@@ -151,8 +152,8 @@ async function crearFirebase() {
 function crearDemo() {
   const CLAVE = 'cargas_demo_v3';
   const pedido = new URLSearchParams(location.search).get('rol');
-  const rol = ['encargado', 'robot'].includes(pedido) ? pedido : 'admin';
-  const yo = { uid: 'demo-' + rol, email: 'demo', nombre: { admin: 'Administrador (demo)', encargado: 'Encargado (demo)', robot: 'Robot (demo)' }[rol], rol };
+  const rol = ['encargado', 'robot', 'facturacion'].includes(pedido) ? pedido : 'admin';
+  const yo = { uid: 'demo-' + rol, email: 'demo', nombre: { admin: 'Administrador (demo)', encargado: 'Encargado (demo)', robot: 'Robot (demo)', facturacion: 'Facturación (demo)' }[rol], rol };
   let st;
   try { st = JSON.parse(localStorage.getItem(CLAVE)); } catch (e) { st = null; }
   st = st || { fleteros: {}, lugares: {}, choferes: {}, viajes: {}, recepciones: {}, usuarios: { [yo.uid]: yo } };
@@ -179,6 +180,7 @@ function crearDemo() {
       guardar(); return i;
     },
     borrarViaje: async i => { delete st.viajes[i]; guardar(); },
+    borrar: async (col, i) => { delete (st[col] || {})[i]; guardar(); },
     escucharRecepciones: (desde, cb) => escuchar(() => cb(Object.values(st.recepciones).filter(r => r.fecha >= desde))),
     guardarRecepciones: async l => { l.forEach(r => { st.recepciones[r.id] = { ...limpio(r), subida: Date.now() }; }); guardar(); },
     escucharUsuarios: cb => escuchar(() => cb(Object.values(st.usuarios))),
