@@ -288,8 +288,10 @@ Private Function CargarPlanillaHR(ByVal token As String, ByRef subidas As Long) 
     n = Dir(carpeta & "\Planilla_HR_recibidas*.xlsx")
     Do While Len(n) > 0
         If Left$(n, 2) <> "~$" Then
+            ' la del mes mas reciente por el nombre (Planilla_HR_recibidas_AAAA-MM): los dias 1 a 3 el sistema
+            ' tambien reescribe la del mes anterior y podria quedar "mas nueva" por fecha de guardado
             t = FileDateTime(carpeta & "\" & n)
-            If mejor = "" Or t > tMejor Then mejor = n: tMejor = t
+            If mejor = "" Or StrComp(n, mejor, vbTextCompare) > 0 Then mejor = n: tMejor = t
         End If
         n = Dir()
     Loop
@@ -312,7 +314,7 @@ Private Function CargarPlanillaHR(ByVal token As String, ByRef subidas As Long) 
     Set CargarPlanillaHR = res
 
     If (Now - tMejor) * 24 > CDbl(cfg("horasHR")) Then
-        Escribir "Aviso: la planilla mas nueva (" & mejor & ") tiene mas de " & cfg("horasHR") & " hs: no se sube (se usa igual para las pestanas de HR)."
+        Escribir "Aviso: " & mejor & " no cambio en las ultimas " & cfg("horasHR") & " hs: no se vuelve a subir (se usa igual para las pestanas de HR)."
         Exit Function
     End If
     SubirRecepciones token, recs
