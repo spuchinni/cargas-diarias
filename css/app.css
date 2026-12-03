@@ -296,3 +296,12 @@ tr.sinviaje td { background: var(--mal2); }
 .login .ojo { position: absolute; right: 6px; top: 4px; height: 36px; width: 36px; border: 0; background: none; cursor: pointer;
   font-size: 1.05rem; opacity: .55; border-radius: 6px; }
 .login .ojo:hover, .login .ojo.activo { opacity: 1; background: #eef1f4; }
+
+/* pestaña "Sin embarque" */
+.kpis { grid-template-columns: repeat(5, 1fr); }
+.k-sinemb { background: linear-gradient(135deg, #b35900, #e08a2e); }
+.tcard { background: var(--tarjeta); border: 1px solid var(--borde); border-left: 5px solid var(--nar); border-radius: 14px; padding: 14px; }
+.tcard .vc-ruta .tf { margin-right: 6px; }
+.form-emb { margin-top: 4px; }
+.form-emb input { margin: 0; }
+@media (max-width: 760px) { .kpis { grid-template-columns: repeat(2, 1fr); } }

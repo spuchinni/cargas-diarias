@@ -320,6 +320,23 @@ function tarjetaViaje(v) {
   </article>`;
 }
 
+// Tramo sin N° de embarque: se carga ahí mismo (cuando se carga el viaje a veces todavía no se sabe).
+function tarjetaSinEmbarque(x) {
+  const v = x.viaje, p = S.cruce.porCarga[x.id] || {}, E = ESTADOS[p.estado];
+  return `<article class="tcard">
+    <div class="vc-top">
+      <span class="avatar t-${v.tipo}">${h(iniciales(fletero(v.fletero)))}</span>
+      <div class="vc-quien"><b>${h(fletero(v.fletero) || 'Sin transporte')}</b>
+        <small>${h(TIPOS[v.tipo]?.corto || '')}${v.chofer ? ' · ' + h(chofer(v.chofer)) : ''} · tramo ${x.n + 1}/${v.tramos.length}</small></div>
+      ${E && p.estado !== 'noaplica' ? `<span class="estado e-${p.estado}">${E.ico} ${E.txt}</span>` : ''}
+    </div>
+    <div class="vc-ruta"><span class="tf">${fechaAr(x.fecha).slice(0, 5)}</span> ${h(lugares(x.tramo.origenes))} <span class="flecha">→</span> <b>${h(lugares(x.tramo.destinos))}</b></div>
+    ${esRobot() ? '' : `<form class="form-emb conboton" data-v="${h(v.id)}" data-t="${h(x.tramo.id)}">
+      <input name="emb" placeholder="N° de embarque / HM" autocomplete="off" aria-label="N° de embarque">
+      <button class="boton chico">Guardar</button></form>`}
+  </article>`;
+}
+
 function pantallaInicio() {
   const abiertos = S.viajes.filter(v => !v.cerrado);
   const orden = (a, b) => EST_VIAJE[estadoViaje(a)].orden - EST_VIAJE[estadoViaje(b)].orden || a.ultima.localeCompare(b.ultima);
@@ -333,6 +350,10 @@ function pantallaInicio() {
       l: S.viajes.filter(v => (v.tramos || []).some(t => t.fecha === ayer())).sort(orden) },
     visados: { ico: '✅', txt: 'Cerrados', sub: 'últimos 7 días', vacio: 'Todavía no se cerró ningún viaje esta semana.',
       l: S.viajes.filter(v => v.cerrado && (v.recepcion?.fecha || v.ultima) >= hace7).sort((a, b) => b.ultima.localeCompare(a.ultima)) },
+    sinemb: { ico: '🏷️', txt: 'Sin embarque', sub: 'falta el N° (desde ' + fechaAr(DESDE_HR).slice(0, 5) + ')', vacio: 'Todos los tramos tienen su N° de embarque. 👍',
+      tarjeta: tarjetaSinEmbarque,
+      l: tramosPlanos(S.viajes).filter(x => x.fecha >= DESDE_HR && !(x.embarque || '').trim())
+        .sort((a, b) => a.fecha.localeCompare(b.fecha) || (a.creada || 0) - (b.creada || 0)) },
   };
   const demorados = grupos.faltan.l.filter(v => ['demorado', 'sinrecepcion'].includes(estadoViaje(v))).length;
   const g = grupos[S.pestaña] || grupos.faltan;
@@ -350,10 +371,20 @@ function pantallaInicio() {
       ${k === 'faltan' && demorados ? `<span class="k-alerta">${demorados} demorado${demorados > 1 ? 's' : ''}</span>` : ''}</button>`).join('')}
   </div>
   <section class="lista-viajes">
-    ${g.l.length ? `<div class="grilla">${g.l.map(tarjetaViaje).join('')}</div>` : `<div class="vacio-grande"><span>${g.ico}</span><p>${g.vacio}</p>
+    ${g.l.length ? `<div class="grilla">${g.l.map(g.tarjeta || tarjetaViaje).join('')}</div>` : `<div class="vacio-grande"><span>${g.ico}</span><p>${g.vacio}</p>
       ${S.viajes.length || esRobot() ? '' : '<a class="primario" href="#viaje">➕ Cargar el primer viaje</a>'}</div>`}
   </section>`;
   document.querySelectorAll('.kpi').forEach(b => (b.onclick = () => { S.pestaña = b.dataset.k; pantallaInicio(); }));
+  document.querySelectorAll('.form-emb').forEach(f => (f.onsubmit = async e => {
+    e.preventDefault();
+    const emb = f.emb.value.trim();
+    if (!emb) return aviso('Escribe el N° de embarque.', true);
+    const v = S.viajes.find(x => x.id === f.dataset.v); if (!v) return;
+    const tramos = v.tramos.map(t => (t.id === f.dataset.t ? { ...t, embarque: emb } : t));
+    f.querySelector('button').disabled = true;
+    try { await Datos.guardarViaje({ id: v.id, tramos }, S.yo); aviso(`N° ${emb} guardado ✔`); }
+    catch (er) { aviso('No se pudo guardar: ' + er.message, true); f.querySelector('button').disabled = false; }
+  }));
 }
 
 // Enter pasa al campo siguiente (como Tab). En el último campo, Enter hace lo de siempre (guardar / entrar).
