@@ -885,8 +885,8 @@ End Sub
 
 Private Function TextoEstado(ByVal e As String) As String
     Select Case e
-        Case "visado": TextoEstado = "Visado"
-        Case "demora": TextoEstado = "Visado con demora"
+        Case "visado": TextoEstado = "Entregado"
+        Case "demora": TextoEstado = "Entregado con demora"
         Case "pendiente": TextoEstado = "En viaje"
         Case "demorado": TextoEstado = "Demorado"
         Case "sinrecepcion": TextoEstado = "Sin recepci" & ChrW(243) & "n"
