@@ -25,6 +25,7 @@ Private Const VENTANA_EMBARQUE As Long = 30
 
 Private cfg As Object                 ' configuracion (config.ini)
 Private silencioso As Boolean         ' True = corre desde la tarea programada (sin carteles)
+Private mailKPIs As String, mailSecciones As String, mailHTML As String, mailAlertas As Long   ' cuerpo del mail (lo arma el Resumen)
 Private jsS As String, jsP As Long, jsBarra As Long   ' lector de JSON
 
 ' ------------------------------------------------------------------ entradas
@@ -64,8 +65,20 @@ Private Sub Correr(ByVal sinCarteles As Boolean)
 
     Escribir "OK Guardado " & cfg("salida") & " (" & filas & " tramos, " & viajes.Count & " viajes" & _
              IIf(subidas >= 0, ", HR subida: " & subidas & " recepciones", "") & ")."
+
+    ' mail del reporte (Outlook): programado, siempre; a mano, solo si se confirma
+    Dim estadoMail As String
+    If Len(cfg("mailPara")) > 0 Then
+        If silencioso Then
+            estadoMail = EnviarMail(cfg("salida"), hoyS)
+        ElseIf MsgBox("Excel listo. " & ChrW(191) & "Mando tambi" & ChrW(233) & "n el mail del reporte a " & cfg("mailPara") & "?", vbYesNo + vbQuestion, "Gestion de Cargas") = vbYes Then
+            estadoMail = EnviarMail(cfg("salida"), hoyS)
+        Else
+            estadoMail = "Mail no enviado (se eligio no mandarlo)."
+        End If
+    End If
     Terminar
-    If Not silencioso Then MsgBox "Listo: se guardo " & cfg("salida") & vbCrLf & filas & " tramos.", vbInformation, "Gestion de Cargas"
+    If Not silencioso Then MsgBox "Listo: se guardo " & cfg("salida") & vbCrLf & filas & " tramos." & IIf(Len(estadoMail) > 0, vbCrLf & estadoMail, ""), vbInformation, "Gestion de Cargas"
     Exit Sub
 Fallo:
     Dim msg As String: msg = Err.Description
@@ -90,6 +103,8 @@ Private Sub LeerConfig()
     cfg("carpetaHR") = ""
     cfg("horasHR") = "36"
     cfg("desdeHR") = "2026-11-23"          ' cruce con HR desde la ultima semana de noviembre (igual que la app)
+    cfg("mailPara") = ""                   ' sin destinatarios no se manda mail
+    cfg("mailCC") = ""
     f = ThisWorkbook.Path & "\config.ini"
     If Dir(f) = "" Then Err.Raise vbObjectError + 1, , "Falta config.ini al lado de este libro (copiar config.ejemplo.ini y completarlo)."
     Set st = CreateObject("ADODB.Stream")          ' lee UTF-8 (lo que guarda el Bloc de notas)
@@ -1010,6 +1025,7 @@ Private Sub HojaResumen(ByVal ws As Worksheet, ByVal viajes As Collection, ByVal
 
     ws.Name = "Resumen"
     ws.Cells.Font.Name = "Calibri": ws.Cells.Font.Size = 11
+    mailKPIs = "": mailSecciones = ""
     For Each v In viajes
         hayHoy = False
         For Each t In Lista(v, "tramos")
@@ -1096,6 +1112,14 @@ Private Sub HojaResumen(ByVal ws As Worksheet, ByVal viajes As Collection, ByVal
     Next
     f = TablaResumen(ws, f, tabla, n, 5, Array(1), Array(2, 3), "Ninguna: todas las HR recibidas tienen su viaje.")
     ws.Columns(1).ColumnWidth = 34
+
+    mailAlertas = alertas + n
+    mailHTML = "<div style=""font-family:Calibri,Arial,sans-serif;font-size:11pt;color:#1b2430"">" & _
+        "<h2 style=""color:#215096;margin:0 0 4px"">" & Hx(ws.Range("A1").Value) & "</h2>" & _
+        "<p style=""color:#5f6b7a;margin:0 0 12px"">" & Hx(ws.Range("A2").Value) & "</p>" & _
+        "<table style=""border-collapse:collapse"">" & mailKPIs & "</table>" & mailSecciones & _
+        "<p style=""color:#5f6b7a;margin-top:16px"">Adjunto: CARGAS DIARIAS.xlsx (pesta" & ChrW(241) & "as Resumen, Viajes, HR recibidas, Detalle costclie y HR sin viaje).<br>" & _
+        "Mail autom" & ChrW(225) & "tico de Gesti" & ChrW(243) & "n de Cargas.</p></div>"
     ws.Activate
 End Sub
 
@@ -1104,6 +1128,9 @@ Private Sub FilaDato(ByVal ws As Worksheet, ByRef f As Long, ByVal texto As Stri
     ws.Cells(f, 1).Value = texto
     ws.Cells(f, 2).Value = valor
     ws.Cells(f, 2).NumberFormat = formato
+    mailKPIs = mailKPIs & "<tr><td style=""padding:3px 18px 3px 0;border-bottom:1px solid #d9dee6" & IIf(alerta, ";color:#b42318", "") & """>" & Hx(texto) & _
+        "</td><td style=""padding:3px 0;border-bottom:1px solid #d9dee6;text-align:right;font-weight:bold" & IIf(alerta, ";color:#b42318", "") & """>" & _
+        Hx(Format$(valor, formato)) & "</td></tr>"
     ws.Cells(f, 2).Font.Bold = True
     ws.Cells(f, 2).HorizontalAlignment = xlRight
     If alerta Then ws.Range(ws.Cells(f, 1), ws.Cells(f, 2)).Font.Color = RGB(180, 35, 24)
@@ -1116,17 +1143,39 @@ End Sub
 Private Sub Titulo(ByVal ws As Worksheet, ByRef f As Long, ByVal texto As String)
     ws.Cells(f, 1).Value = texto
     ws.Cells(f, 1).Font.Bold = True: ws.Cells(f, 1).Font.Size = 12: ws.Cells(f, 1).Font.Color = RGB(33, 80, 150)
+    mailSecciones = mailSecciones & "<h3 style=""color:#215096;margin:18px 0 6px"">" & Hx(texto) & "</h3>"
     f = f + 1
 End Sub
 
 ' Escribe una tabla chica (encabezado azul, bordes) en la fila f; devuelve la fila siguiente libre.
 Private Function TablaResumen(ByVal ws As Worksheet, ByVal f As Long, ByRef tabla() As Variant, ByVal n As Long, ByVal nC As Long, _
                               ByVal colsFecha As Variant, ByVal colsTexto As Variant, ByVal vacio As String) As Long
-    Dim c As Variant
+    Dim c As Variant, i As Long, k As Long, html As String, v As Variant
     If n = 0 Then
         ws.Cells(f, 1).Value = vacio: ws.Cells(f, 1).Font.Italic = True: ws.Cells(f, 1).Font.Color = RGB(95, 107, 122)
+        mailSecciones = mailSecciones & "<p style=""font-style:italic;color:#5f6b7a;margin:0"">" & Hx(vacio) & "</p>"
         TablaResumen = f + 2: Exit Function
     End If
+    ' la misma tabla para el mail
+    html = "<table style=""border-collapse:collapse;font-size:10pt"">"
+    For i = 0 To n
+        html = html & "<tr>"
+        For k = 1 To nC
+            v = tabla(i, k)
+            If VarType(v) = vbDate Then
+                v = Format$(v, "dd/mm/yyyy")
+            ElseIf EsNumero(v) Then
+                If v <> Int(v) Then v = Format$(v, "#,##0.00")
+            End If
+            If i = 0 Then
+                html = html & "<th style=""background:#215096;color:#fff;padding:4px 8px;text-align:left"">" & Hx(v) & "</th>"
+            Else
+                html = html & "<td style=""padding:4px 8px;border:1px solid #d9dee6" & IIf(i Mod 2 = 0, ";background:#eef3f9", "") & """>" & Hx(v) & "</td>"
+            End If
+        Next
+        html = html & "</tr>"
+    Next
+    mailSecciones = mailSecciones & html & "</table>"
     For Each c In colsTexto: ws.Cells(f, c).Resize(n + 1, 1).NumberFormat = "@": Next
     For Each c In colsFecha: ws.Cells(f, c).Resize(n + 1, 1).NumberFormat = "dd/mm/yyyy": Next
     ws.Cells(f, 1).Resize(n + 1, nC).Value = tabla
@@ -1260,6 +1309,45 @@ End Function
 
 Private Function AFechaExcel(ByVal s As String) As Variant
     If Len(s) >= 10 Then AFechaExcel = DateSerial(CInt(Left$(s, 4)), CInt(Mid$(s, 6, 2)), CInt(Mid$(s, 9, 2))) Else AFechaExcel = Empty
+End Function
+
+' ------------------------------------------------------------------ mail del reporte (Outlook)
+' Manda el resumen del dia (el mismo de la pestana Resumen) con el Excel adjunto. Devuelve como salio.
+Private Function EnviarMail(ByVal adjunto As String, ByVal hoyS As String) As String
+    Dim ol As Object, ns As Object, m As Object, nuevo As Boolean, asunto As String
+    On Error GoTo FalloMail
+    On Error Resume Next
+    Set ol = GetObject(, "Outlook.Application")          ' Outlook abierto: se usa ese
+    On Error GoTo FalloMail
+    If ol Is Nothing Then Set ol = CreateObject("Outlook.Application"): nuevo = True
+    Set ns = ol.GetNamespace("MAPI")
+    ns.Logon
+    asunto = "Cargas diarias " & Format$(FechaDe(hoyS), "dd/mm/yyyy")
+    If mailAlertas > 0 Then asunto = asunto & " - " & mailAlertas & " alerta" & IIf(mailAlertas > 1, "s", "")
+    Set m = ol.CreateItem(0)                              ' olMailItem
+    m.To = cfg("mailPara")
+    m.CC = cfg("mailCC")
+    m.Subject = asunto
+    m.HTMLBody = mailHTML
+    m.Attachments.Add adjunto
+    m.Send
+    If nuevo Then                                         ' Outlook estaba cerrado: que salga antes de que se cierre
+        ns.SendAndReceive False
+        Application.Wait Now + TimeSerial(0, 0, 20)
+    End If
+    EnviarMail = "Mail enviado a " & cfg("mailPara") & IIf(Len(cfg("mailCC")) > 0, " (CC: " & cfg("mailCC") & ")", "") & "."
+    Escribir EnviarMail
+    Exit Function
+FalloMail:
+    EnviarMail = "ERROR: no se pudo mandar el mail (" & Err.Description & "). El Excel quedo guardado."
+    Escribir EnviarMail
+End Function
+
+Private Function Hx(ByVal v As Variant) As String
+    Dim s As String
+    s = CStr(v & "")
+    s = Replace(s, "&", "&amp;"): s = Replace(s, "<", "&lt;"): s = Replace(s, ">", "&gt;"): s = Replace(s, """", "&quot;")
+    Hx = s
 End Function
 
 ' ------------------------------------------------------------------ texto y fechas (copia de js/util.js)

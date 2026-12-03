@@ -1,6 +1,6 @@
 # Excel diario (CARGAS DIARIAS.xlsx) — macro de Excel
 
-Corre en la PC del trabajo **de lunes a viernes a las 22:00** (Programador de tareas de Windows), sin instalar
+Corre en la PC del trabajo **de lunes a viernes a las 22:00 y los sábados a las 17:00** (Programador de tareas de Windows), sin instalar
 nada ni permisos de administrador. Todo lo hace Excel (la conexión a internet también), así que el antivirus no
 frena ningún programa nuevo.
 
@@ -24,6 +24,11 @@ frena ningún programa nuevo.
      tramo y estado del viaje de la app que le corresponde ("Sin viaje registrado" o "Anterior a la app" si no hay).
    - **Detalle costclie**: el detalle de remitos de la planilla, con transporte, tramo y estado del viaje (por N° HM).
    - **HR sin viaje**.
+
+4. **Manda el mail del reporte** con Outlook de esa PC (si en `config.ini` están `mailPara` y `mailCC`): el resumen
+   del día y las alertas en el cuerpo (lo mismo que la pestaña Resumen) y CARGAS DIARIAS.xlsx adjunto. El asunto dice
+   "Cargas diarias dd/mm/aaaa" y cuántas alertas hay. Corriendo la macro a mano, pregunta antes de mandarlo.
+   La planilla de HR del sistema se sigue generando igual (la macro la necesita); su mail aparte ya no hace falta.
 
    Las pestañas de HR salen de la planilla más nueva de la carpeta, aunque tenga más de 36 hs (en ese caso no se
    sube a la app, solo se copia). Las HR (y sus alertas) van **desde el 23/11/2026** (última semana de noviembre,
