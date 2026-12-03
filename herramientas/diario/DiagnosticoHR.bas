@@ -24,22 +24,24 @@ Public Sub DiagnosticoHRManuales()
     ws.Range("A2").Value = "Numeros buscados (de HR_manuales.xlsx): " & Unidos(nums)
     f = 4
 
-    ' --- vuelta 2: el emisor 9999 y los comprobantes (COMPROB) ---
-    f = Bloque(ws, f, con, "1) HR del emisor 9999 desde noviembre (detalle: HM, transporte, cliente, destino)", _
-        "SELECT TOP 60 c.RHR_NROHRU, c.RHR_FERECE, LTRIM(RTRIM(ISNULL(d.CBT_DESCR2,''))) AS hm, LTRIM(RTRIM(ISNULL(d.CBT_ADIC1,''))) AS fletero, " & _
-        "d.CBT_LETCBT, d.CBT_CENEMI, d.CBT_NROCBT, d.RHD_NROCLI, ISNULL(cl.CLT_RAZSOC,'') AS cliente, ISNULL(d.CBT_NOMDES,'') AS destinatario, " & _
-        "ISNULL(d.CBT_LOCDES,'') AS localidad, ISNULL(d.CBT_BULTOS,0) AS bultos, ISNULL(d.CBT_KILOSA,0) AS kilos " & _
-        "FROM RECHRCA c INNER JOIN RECHRDE d ON d.CBT_NROHRU = c.RHR_NROHRU LEFT JOIN CLIENTES cl ON cl.CLT_CODIGO = d.RHD_NROCLI " & _
-        "WHERE LEFT(c.RHR_NROHRU,4) = '9999' AND c.RHR_FERECE >= '20261101' ORDER BY c.RHR_FERECE, c.RHR_NROHRU")
-    For Each n In nums
-        f = Bloque(ws, f, con, "2) Numero " & n & " dentro del HM de las HR (RECHRDE, cualquier emisor)", _
-            "SELECT TOP 20 d.CBT_NROHRU, LTRIM(RTRIM(ISNULL(d.CBT_DESCR2,''))) AS hm, LTRIM(RTRIM(ISNULL(d.CBT_ADIC1,''))) AS fletero, " & _
-            "d.CBT_LETCBT, d.CBT_CENEMI, d.CBT_NROCBT, d.RHD_NROCLI FROM RECHRDE d WHERE d.CBT_DESCR2 LIKE '%" & n & "%'")
-        f = Bloque(ws, f, con, "   Numero " & n & " en comprobantes (COMPROB: HM o N de HR)", _
-            "SELECT TOP 10 * FROM COMPROB WHERE CBT_DESCR2 LIKE '%" & n & "%' OR CBT_NROHRU LIKE '%" & n & "'")
-        f = Bloque(ws, f, con, "   Numero " & n & " en comprobantes historicos (COMPROHI)", _
-            "SELECT TOP 10 * FROM COMPROHI WHERE CBT_DESCR2 LIKE '%" & n & "%' OR CBT_NROHRU LIKE '%" & n & "'")
-    Next
+    ' --- vuelta 3: las ultimas filas de HR_manuales contra los comprobantes "V" (viaje completo) ---
+    f = FilasManuales(ws, f, "1) Ultimas 15 filas de HR_manuales.xlsx (para comparar)")
+    f = Bloque(ws, f, con, "2) Tipos de comprobante desde el 01/11 (letra, centro emisor, tipo de pedido, cantidad)", _
+        "SELECT CBT_LETCBT, CBT_CENEMI, Cbt_TIPPED, COUNT(*) AS cant, SUM(CASE WHEN ISNULL(CBT_ADIC1,'') <> '' THEN 1 ELSE 0 END) AS con_transporte " & _
+        "FROM COMPROB WHERE CBT_FECCBT >= '20261101' GROUP BY CBT_LETCBT, CBT_CENEMI, Cbt_TIPPED ORDER BY COUNT(*) DESC")
+    f = Bloque(ws, f, con, "3) Comprobantes letra V desde el 01/10 (como el 5097 de Cepas con TTE DACOS)", _
+        "SELECT TOP 80 CBT_LETCBT, CBT_CENEMI, CBT_NROCBT, CBT_FECCBT, CBT_FEENTR, CBT_NROCLI, CBT_NOMRTE, CBT_NOMDES, CBT_LOCDES, CBT_BULTOS, CBT_KILOSA, " & _
+        "CBT_FLETE, CBT_VADESE, CBT_NROHRU, 'n' + LTRIM(RTRIM(ISNULL(CBT_DESCR2,''))) AS descr2, LTRIM(RTRIM(ISNULL(CBT_ADIC1,''))) AS adic1, " & _
+        "LTRIM(RTRIM(ISNULL(CBT_ADIC2,''))) AS adic2, CBT_ESTADO, Cbt_TIPPED, CBT_USUARI " & _
+        "FROM COMPROB WHERE CBT_LETCBT = 'V' AND CBT_FECCBT >= '20261001' ORDER BY CBT_FECCBT DESC")
+    f = Bloque(ws, f, con, "4) Comprobantes desde el 01/11 con transporte escrito (ADIC1), que no sean letra V", _
+        "SELECT TOP 40 CBT_LETCBT, CBT_CENEMI, CBT_NROCBT, CBT_FECCBT, CBT_NROCLI, CBT_NOMRTE, CBT_NOMDES, CBT_LOCDES, CBT_FLETE, CBT_NROHRU, " & _
+        "'n' + LTRIM(RTRIM(ISNULL(CBT_DESCR2,''))) AS descr2, LTRIM(RTRIM(ISNULL(CBT_ADIC1,''))) AS adic1, Cbt_TIPPED " & _
+        "FROM COMPROB WHERE CBT_LETCBT <> 'V' AND ISNULL(CBT_ADIC1,'') <> '' AND CBT_FECCBT >= '20261101' ORDER BY CBT_FECCBT DESC")
+    f = Bloque(ws, f, con, "5) HR del emisor 9999 desde el 12/11 (resumen por HR)", _
+        "SELECT 'n' + c.RHR_NROHRU AS hr, c.RHR_FERECE, d.RHD_NROCLI, COUNT(*) AS remitos, SUM(ISNULL(d.CBT_BULTOS,0)) AS bultos, " & _
+        "MIN(ISNULL(d.CBT_LOCDES,'')) AS una_localidad FROM RECHRCA c INNER JOIN RECHRDE d ON d.CBT_NROHRU = c.RHR_NROHRU " & _
+        "WHERE LEFT(c.RHR_NROHRU,4) = '9999' AND c.RHR_FERECE >= '20261112' GROUP BY c.RHR_NROHRU, c.RHR_FERECE, d.RHD_NROCLI ORDER BY c.RHR_FERECE")
     ws.Columns("A:N").AutoFit
     Application.ScreenUpdating = True
     MsgBox "Listo. Revisa el Excel ""Diagnostico"" que quedo abierto: mandame una captura o guardalo y subilo.", vbInformation
@@ -68,6 +70,29 @@ Private Function Bloque(ByVal ws As Worksheet, ByVal f As Long, ByVal con As Str
     wbq.Close SaveChanges:=False
     On Error GoTo 0
     Bloque = f + 2
+End Function
+
+' Copia las ultimas 15 filas (columnas A a J) de HR_manuales.xlsx.
+Private Function FilasManuales(ByVal ws As Worksheet, ByVal f As Long, ByVal titulo As String) As Long
+    Dim wb As Workbook, h As Worksheet, ultima As Long, desde As Long
+    ws.Cells(f, 1).Value = titulo: ws.Cells(f, 1).Font.Bold = True: ws.Cells(f, 1).Font.Color = RGB(33, 80, 150)
+    f = f + 1
+    On Error Resume Next
+    Set wb = Workbooks.Open(CARPETA & "\HR_manuales.xlsx", 0, True)
+    If wb Is Nothing Then ws.Cells(f, 1).Value = "Error: no pude abrir HR_manuales.xlsx": FilasManuales = f + 2: Exit Function
+    Set h = wb.Worksheets(1)
+    ultima = h.Cells(h.Rows.Count, 3).End(xlUp).Row
+    desde = ultima - 14: If desde < 2 Then desde = 2
+    ws.Range(ws.Cells(f, 1), ws.Cells(f + ultima - desde + 1, 10)).NumberFormat = "@"
+    h.Range(h.Cells(1, 1), h.Cells(1, 10)).Copy
+    ws.Cells(f, 1).PasteSpecial xlPasteValues
+    ws.Cells(f, 1).Resize(1, 10).Font.Bold = True
+    h.Range(h.Cells(desde, 1), h.Cells(ultima, 10)).Copy
+    ws.Cells(f + 1, 1).PasteSpecial xlPasteValuesAndNumberFormats
+    Application.CutCopyMode = False
+    wb.Close SaveChanges:=False
+    On Error GoTo 0
+    FilasManuales = f + ultima - desde + 3
 End Function
 
 ' La cadena de conexion de planilla_hr_recibidas.vbs (linea Const CONEXION = "...").
