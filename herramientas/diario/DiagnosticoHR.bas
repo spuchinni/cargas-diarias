@@ -24,21 +24,23 @@ Public Sub DiagnosticoHRManuales()
     ws.Range("A2").Value = "Numeros buscados (de HR_manuales.xlsx): " & Unidos(nums)
     f = 4
 
-    f = Bloque(ws, f, con, "1) Emisores de HR recibidas desde noviembre (el script usa solo 0034)", _
-        "SELECT LEFT(RHR_NROHRU,4) AS emisor, COUNT(*) AS cant_hr, MIN(RHR_FERECE) AS desde, MAX(RHR_FERECE) AS hasta " & _
-        "FROM RECHRCA WHERE RHR_FERECE >= '20261101' GROUP BY LEFT(RHR_NROHRU,4) ORDER BY 1")
-    f = Bloque(ws, f, con, "2) Tablas con columnas parecidas (N de HR, HM, fecha de recepcion)", _
-        "SELECT TABLE_NAME, COLUMN_NAME, DATA_TYPE FROM INFORMATION_SCHEMA.COLUMNS " & _
-        "WHERE COLUMN_NAME LIKE '%NROHRU%' OR COLUMN_NAME LIKE '%DESCR2%' OR COLUMN_NAME LIKE '%FERECE%' ORDER BY 1, 2")
+    ' --- vuelta 2: el emisor 9999 y los comprobantes (COMPROB) ---
+    f = Bloque(ws, f, con, "1) HR del emisor 9999 desde noviembre (detalle: HM, transporte, cliente, destino)", _
+        "SELECT TOP 60 c.RHR_NROHRU, c.RHR_FERECE, LTRIM(RTRIM(ISNULL(d.CBT_DESCR2,''))) AS hm, LTRIM(RTRIM(ISNULL(d.CBT_ADIC1,''))) AS fletero, " & _
+        "d.CBT_LETCBT, d.CBT_CENEMI, d.CBT_NROCBT, d.RHD_NROCLI, ISNULL(cl.CLT_RAZSOC,'') AS cliente, ISNULL(d.CBT_NOMDES,'') AS destinatario, " & _
+        "ISNULL(d.CBT_LOCDES,'') AS localidad, ISNULL(d.CBT_BULTOS,0) AS bultos, ISNULL(d.CBT_KILOSA,0) AS kilos " & _
+        "FROM RECHRCA c INNER JOIN RECHRDE d ON d.CBT_NROHRU = c.RHR_NROHRU LEFT JOIN CLIENTES cl ON cl.CLT_CODIGO = d.RHD_NROCLI " & _
+        "WHERE LEFT(c.RHR_NROHRU,4) = '9999' AND c.RHR_FERECE >= '20261101' ORDER BY c.RHR_FERECE, c.RHR_NROHRU")
     For Each n In nums
-        f = Bloque(ws, f, con, "3) Numero " & n & " como HR (cabecera RECHRCA)", _
-            "SELECT TOP 20 RHR_NROHRU, RHR_FERECE FROM RECHRCA WHERE RHR_NROHRU LIKE '%" & n & "'")
-        f = Bloque(ws, f, con, "   Numero " & n & " en el detalle (RECHRDE: HM, comprobante o N de HR)", _
-            "SELECT TOP 20 d.CBT_NROHRU, LTRIM(RTRIM(ISNULL(d.CBT_DESCR2,''))) AS hm, d.CBT_LETCBT, d.CBT_CENEMI, d.CBT_NROCBT, " & _
-            "d.RHD_NROCLI, LTRIM(RTRIM(ISNULL(d.CBT_ADIC1,''))) AS fletero FROM RECHRDE d " & _
-            "WHERE LTRIM(RTRIM(d.CBT_DESCR2)) = '" & n & "' OR d.CBT_NROHRU LIKE '%" & n & "' OR CAST(d.CBT_NROCBT AS varchar(20)) = '" & n & "'")
+        f = Bloque(ws, f, con, "2) Numero " & n & " dentro del HM de las HR (RECHRDE, cualquier emisor)", _
+            "SELECT TOP 20 d.CBT_NROHRU, LTRIM(RTRIM(ISNULL(d.CBT_DESCR2,''))) AS hm, LTRIM(RTRIM(ISNULL(d.CBT_ADIC1,''))) AS fletero, " & _
+            "d.CBT_LETCBT, d.CBT_CENEMI, d.CBT_NROCBT, d.RHD_NROCLI FROM RECHRDE d WHERE d.CBT_DESCR2 LIKE '%" & n & "%'")
+        f = Bloque(ws, f, con, "   Numero " & n & " en comprobantes (COMPROB: HM o N de HR)", _
+            "SELECT TOP 10 * FROM COMPROB WHERE CBT_DESCR2 LIKE '%" & n & "%' OR CBT_NROHRU LIKE '%" & n & "'")
+        f = Bloque(ws, f, con, "   Numero " & n & " en comprobantes historicos (COMPROHI)", _
+            "SELECT TOP 10 * FROM COMPROHI WHERE CBT_DESCR2 LIKE '%" & n & "%' OR CBT_NROHRU LIKE '%" & n & "'")
     Next
-    ws.Columns("A:J").AutoFit
+    ws.Columns("A:N").AutoFit
     Application.ScreenUpdating = True
     MsgBox "Listo. Revisa el Excel ""Diagnostico"" que quedo abierto: mandame una captura o guardalo y subilo.", vbInformation
 End Sub
