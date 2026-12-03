@@ -1,6 +1,6 @@
 # Excel diario (CARGAS DIARIAS.xlsx) — macro de Excel
 
-Corre en la PC del trabajo **de lunes a viernes a las 22:00 y los sábados a las 17:00** (Programador de tareas de Windows), sin instalar
+Corre en la PC del trabajo **de lunes a viernes a las 23:00 y los sábados a las 16:05** (después de que el sistema genera la planilla de HR: 22:00 de lunes a viernes y 16:00 los sábados) (Programador de tareas de Windows), sin instalar
 nada ni permisos de administrador. Todo lo hace Excel (la conexión a internet también), así que el antivirus no
 frena ningún programa nuevo.
 
@@ -56,7 +56,7 @@ frena ningún programa nuevo.
    `CargasDiarias.xlsm` → Alt + F8 → **GenerarCargasDiarias** → Ejecutar (muestra un cartel al terminar).
 
 ## A tener en cuenta
-- La PC tiene que estar **prendida y con la sesión iniciada** a las 22 hs (la tarea corre con tu usuario de Windows,
+- La PC tiene que estar **prendida y con la sesión iniciada** a esas horas (la tarea corre con tu usuario de Windows,
   que es el que tiene acceso a `\\192.168.10.105`).
 - Si `CARGAS DIARIAS.xlsx` está abierto a esa hora no se puede reemplazar: queda anotado en el log.
 - `config.ini` (con la clave del robot) queda solo en esa PC; no se sube a GitHub.
