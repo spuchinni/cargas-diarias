@@ -31,12 +31,15 @@ const BASE = 'http://app.local/?demo';
     if (zona) await p.selectOption('#fRec [name=zona]', zona);
     await p.click('#fRec .primario'); await p.waitForSelector('#dlg:not([open])', { state: 'attached' });
   };
+  // escribe en un campo con sugerencias y sale con Tab (si no existe, aparece el cartel de "¿lo guardo?")
+  const escribir = async (sel, txt) => { await p.fill(sel, txt); await p.press(sel, 'Tab'); await p.waitForTimeout(150); };
   const nuevo = async () => { await p.click('.nuevo'); await p.waitForSelector('#fViaje'); };
   const guardar = async () => { await p.click('#fViaje .primario'); await p.waitForSelector('.kpis'); };
   const fecha = f => p.fill(`${T} [name=fecha]`, f);
 
   await p.goto(BASE); await p.waitForSelector('#fEntrar');
-  await p.fill('[name=usuario]', 'demo'); await p.fill('[name=clave]', 'x'); await p.click('#fEntrar button');
+  await p.fill('[name=usuario]', 'demo'); await p.fill('[name=clave]', 'x');
+  await p.click('#ojo'); console.log('Ojito:', await p.getAttribute('[name=clave]', 'type')); await foto('0-ojito', false); await p.click('#ojo'); await p.click('#fEntrar .primario');
   await p.waitForSelector('.kpis'); await foto('1-inicio-vacio');
 
   // Viaje ADA: reparto → Las Marías (todo nuevo, con advertencia)
@@ -56,14 +59,18 @@ const BASE = 'http://app.local/?demo';
   await recurso(`${T} [data-campo=origenes] .mas-lugar`, 'Cepas', 'bsas', false);
   await p.click(`${T} [data-campo=origenes] .otro-lugar`);
   await recurso(`${T} [data-campo=origenes] .conboton >> nth=1 >> .mas-lugar`, 'Pompeya', 'bsas', false);
-  await p.selectOption(`${T} [data-campo=destinos] select`, 'adactes');
+  await escribir(`${T} [data-campo=destinos] .combo`, 'ada ctes');
   await p.fill(`${T} [name=embarque]`, '6100005530');
   await foto('4-sigue-viaje');
   await guardar();
 
   // Tercero: Branca → ADA CTES (sin embarque: cruza por fletero + fecha)
   await nuevo(); await p.click('label:has([value=tercero])');
-  await recurso('#nuevoFletero', 'Vallejos Jorge');
+  await escribir('[name=fletero]', 'Vallejos Jorge'); await p.waitForSelector('#dlg[open]');
+  console.log('Cartel al escribir uno nuevo:', (await p.textContent('#fRec h2')).trim());
+  await foto('2b-nuevo-escrito', false);
+  await p.click('#fRec .primario'); await p.waitForSelector('#dlg:not([open])', { state: 'attached' });
+  console.log('Transporte elegido:', await p.inputValue('[name=fletero]'), '| id?', !!(await p.getAttribute('[name=fletero]', 'data-id')));
   await p.click('#fViaje .primario'); // sin origen: tiene que avisar
   console.log('Validación:', await p.textContent('#aviso'));
   await fecha('2026-11-04');
@@ -72,11 +79,11 @@ const BASE = 'http://app.local/?demo';
   // Tercero de hoy y un ADA en ruta
   await nuevo(); await p.click('label:has([value=tercero])');
   await recurso('#nuevoFletero', 'dacos');
-  await p.selectOption(`${T} [data-campo=origenes] select`, { label: 'BRANCA' });
+  await escribir(`${T} [data-campo=origenes] .combo`, 'branca');
   await guardar();
   await nuevo(); await recurso('#nuevoFletero', 'Yaya'); await fecha('2026-11-30');
   await recurso(`${T} [data-campo=origenes] .mas-lugar`, 'Chodorge', 'mis', false);
-  await p.selectOption(`${T} [data-campo=destinos] select`, { label: 'BUENOS AIRES' });
+  await escribir(`${T} [data-campo=destinos] .combo`, 'BUENOS AIRES');
   await guardar();
   // Repetido: avisa que ya existe
   await nuevo(); await recurso('#nuevoFletero', 'YAYA');
@@ -90,8 +97,8 @@ const BASE = 'http://app.local/?demo';
   console.log('Cerrar:', await p.textContent('#aviso'));
   // Entrega directa a cliente: Zacarías carga en Branca y va directo a JOTA BE - POSADAS
   await nuevo(); await p.click('label:has([value=tercero])');
-  await p.selectOption('[name=fletero]', { label: 'ZACARIAS MARCELO' });
-  await p.selectOption(`${T} [data-campo=origenes] select`, { label: 'BRANCA' });
+  await escribir('[name=fletero]', 'zacarias marcelo');
+  await escribir(`${T} [data-campo=origenes] .combo`, 'BRANCA');
   await recurso(`${T} [data-campo=destinos] .mas-lugar`, 'Jota Be - Posadas', 'cli');
   await p.click(`${T} [data-campo=destinos] .conboton >> nth=0 >> .boton.mas-lugar`, { trial: true });
   await guardar();

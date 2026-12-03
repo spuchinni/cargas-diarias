@@ -70,24 +70,33 @@ function agregarRecurso(tipo, extra = {}) {
   return new Promise(ok => {
     const d = $('#dlg');
     const lista = tipo === 'fleteros' ? S.fleteros : tipo === 'choferes' ? S.choferes.filter(c => c.fletero === extra.fletero) : todosLugares();
+    const escrito = (extra.nombre || '').trim().toUpperCase().replace(/\s+/g, ' ');
     d.innerHTML = `<form method="dialog" id="fRec">
-      <h2>➕ Agregar ${QUE[tipo]}</h2>
+      <h2>${escrito ? `“${h(escrito)}” no existe. ¿Lo guardo como ${QUE[tipo]} nuevo?` : `➕ Agregar ${QUE[tipo]}`}</h2>
       <p class="advertencia">⚠️ Estás por agregar <b>un recurso nuevo</b> a la base${tipo === 'choferes' ? ` (chofer de <b>${h(fletero(extra.fletero))}</b>)` : ''}.
         Fíjate que no exista ya con otro nombre: queda para todos.</p>
-      <label>${tipo === 'choferes' ? 'Nombre y apellido' : 'Nombre'} <input name="nombre" required autocomplete="off" list="dlgLista"></label>
+      <label>${tipo === 'choferes' ? 'Nombre y apellido' : 'Nombre'} <input name="nombre" required autocomplete="off" list="dlgLista" value="${h(escrito)}"></label>
       <datalist id="dlgLista">${lista.map(x => `<option value="${h(x.nombre)}">`).join('')}</datalist>
       <p class="parecidos" id="parecidos"></p>
       ${tipo === 'lugares' ? `
         <label>Zona <select name="zona">${ZONAS.filter(z => z.id !== 'ada').map(z => `<option value="${z.id}" ${z.id === extra.zona ? 'selected' : ''}>${z.nombre}</option>`).join('')}</select></label>` : ''}
-      <div class="botones"><button class="primario" value="ok">Sí, agregar</button><button class="boton" value="no" formnovalidate>Cancelar</button></div>
+      <div class="botones"><button class="primario" value="ok">${escrito ? 'Sí, guardar' : 'Sí, agregar'}</button><button class="boton" value="no" formnovalidate>Cancelar</button></div>
     </form>`;
     const f = $('#fRec');
+    // Parecidos que ya existen: un toque y se usa ese en vez de crear otro.
     f.nombre.oninput = () => {
       const n = norm(f.nombre.value);
       const pa = n.length > 2 ? lista.filter(x => norm(x.nombre).includes(n) || n.includes(norm(x.nombre))).slice(0, 4) : [];
-      $('#parecidos').innerHTML = pa.length ? `Ya hay parecidos: <b>${pa.map(x => h(x.nombre)).join('</b>, <b>')}</b>` : '';
+      $('#parecidos').innerHTML = pa.length ? `Ya hay parecidos (toca para usarlo): ${pa.map(x => `<button type="button" class="chip usar" data-id="${h(x.id)}">${h(x.nombre)}</button>`).join(' ')}` : '';
     };
+    $('#parecidos').onclick = e => {
+      const b = e.target.closest('.usar'); if (!b) return;
+      d.returnValue = 'usar:' + b.dataset.id; d.close();
+    };
+    f.nombre.oninput();
+    d.returnValue = '';
     d.onclose = async () => {
+      if (d.returnValue.startsWith('usar:')) return ok(d.returnValue.slice(5));
       if (d.returnValue !== 'ok') return ok(null);
       const nombre = f.nombre.value.trim().toUpperCase().replace(/\s+/g, ' ');
       if (!nombre) return ok(null);
@@ -240,13 +249,21 @@ function pantallaEntrar() {
     <h1>Gestión de Cargas</h1>
     <p>Ingresa con tu usuario</p>
     <input name="usuario" placeholder="Usuario" autocomplete="username" autocapitalize="none" required aria-label="Usuario">
-    <input name="clave" type="password" placeholder="Contraseña" autocomplete="current-password" required aria-label="Contraseña">
+    <div class="clave"><input name="clave" type="password" placeholder="Contraseña" autocomplete="current-password" required aria-label="Contraseña">
+      <button type="button" class="ojo" id="ojo" aria-label="Mostrar contraseña" title="Mostrar contraseña">👁</button></div>
     <button class="primario">Entrar</button>
     <small>🔒 La sesión se cierra al cerrar la ventana</small>
   </form>`;
+  $('#ojo').onclick = () => {
+    const c = $('#fEntrar [name=clave]'), ver = c.type === 'password';
+    c.type = ver ? 'text' : 'password';
+    $('#ojo').classList.toggle('activo', ver);
+    $('#ojo').setAttribute('aria-label', ver ? 'Ocultar contraseña' : 'Mostrar contraseña');
+    c.focus();
+  };
   $('#fEntrar').onsubmit = async e => {
     e.preventDefault();
-    const f = new FormData(e.target), b = e.target.querySelector('button');
+    const f = new FormData(e.target), b = e.target.querySelector('.primario');
     b.disabled = true;
     try { await Datos.entrar(f.get('usuario').trim(), f.get('clave')); }
     catch (er) { aviso('Usuario o contraseña incorrectos.', true); }
@@ -393,21 +410,20 @@ function cerrarViaje(v) {
 }
 
 // ───────────── nuevo viaje / editar / sigue viaje ─────────────
-function opcionesLugares(elegido) {
-  const l = visibles(todosLugares());
-  return `<option value="">Elegir…</option>` + ZONAS.map(z => {
-    const de = l.filter(x => (x.zona || 'otro') === z.id);
-    return de.length ? `<optgroup label="${z.nombre}">${de.map(x => `<option value="${h(x.id)}" ${x.id === elegido ? 'selected' : ''}>${h(x.nombre)}</option>`).join('')}</optgroup>` : '';
-  }).join('');
+// Campo para escribir con sugerencias (transporte, chofer o lugar). data-id = el elegido; si lo escrito no existe,
+// al salir del campo pregunta si se guarda como nuevo.
+function htmlCombo(tipo, id, nombre, extra = '') {
+  return `<input class="combo" data-tipo="${tipo}" data-id="${h(id || '')}" value="${h(nombre || '')}" list="dl-${tipo}"
+    autocomplete="off" placeholder="Escribir o elegir…" ${extra}>`;
 }
+const filaLugar = (id, quitar) => `<div class="conboton">${htmlCombo('lugares', id, lugar(id)?.nombre, 'aria-label="Lugar"')}
+  <button type="button" class="boton mas-lugar" title="Agregar un lugar nuevo">＋</button>
+  ${quitar ? '<button type="button" class="boton quitar-lugar" title="Quitar">✕</button>' : ''}</div>`;
 
 // Lista de lugares (origen o destino) con su ＋ y "otro más".
 function campoLugares(campo, ids) {
   const vals = ids.length ? ids : [''];
-  return `<div class="lugares" data-campo="${campo}">${vals.map((id, i) => `
-    <div class="conboton"><select>${opcionesLugares(id)}</select>
-      <button type="button" class="boton mas-lugar" title="Agregar un lugar nuevo">＋</button>
-      ${i ? '<button type="button" class="boton quitar-lugar" title="Quitar">✕</button>' : ''}</div>`).join('')}
+  return `<div class="lugares" data-campo="${campo}">${vals.map((id, i) => filaLugar(id, i > 0)).join('')}
     <button type="button" class="link otro-lugar">+ otro ${campo === 'origenes' ? 'lugar de carga' : 'destino'}</button></div>`;
 }
 
@@ -447,9 +463,10 @@ function pantallaViaje() {
       ${Object.entries(TIPOS).map(([k, t]) => `<label><input type="radio" name="tipo" value="${k}" ${v.tipo === k ? 'checked' : ''}> ${t.nombre}</label>`).join('')}
     </div>
     <div class="fila2">
-      <div class="campo"><span class="etq">Transporte</span><div class="conboton"><select name="fletero" aria-label="Transporte"></select><button type="button" class="boton" id="nuevoFletero" title="Agregar transporte">＋</button></div></div>
-      <div class="campo"><span class="etq">Chofer</span><div class="conboton"><select name="chofer" aria-label="Chofer"></select><button type="button" class="boton" id="nuevoChofer" title="Agregar chofer">＋</button></div></div>
+      <div class="campo"><span class="etq">Transporte</span><div class="conboton">${htmlCombo('fleteros', v.fletero, fletero(v.fletero), 'name="fletero" aria-label="Transporte"')}<button type="button" class="boton" id="nuevoFletero" title="Agregar transporte">＋</button></div></div>
+      <div class="campo"><span class="etq">Chofer</span><div class="conboton">${htmlCombo('choferes', v.chofer, chofer(v.chofer), 'name="chofer" aria-label="Chofer"')}<button type="button" class="boton" id="nuevoChofer" title="Agregar chofer">＋</button></div></div>
     </div>
+    <datalist id="dl-fleteros"></datalist><datalist id="dl-choferes"></datalist><datalist id="dl-lugares"></datalist>
     <div id="tramos"></div>
     <button type="button" class="boton ancho" id="masTramo">➕ Sigue viaje (agregar tramo)</button>
     <div class="botones">
@@ -461,9 +478,10 @@ function pantallaViaje() {
 
   const f = $('#fViaje');
   const tipo = () => f.tipo.value;
+  const cFletero = f.querySelector('[name=fletero]'), cChofer = f.querySelector('[name=chofer]');
   const leerCampo = (box, campo) => {
     const c = box.querySelector(`[data-campo=${campo}]`);
-    return [...new Set([...c.querySelectorAll('select')].map(s => s.value).filter(Boolean))];
+    return [...new Set([...c.querySelectorAll('.combo')].map(i => i.dataset.id).filter(Boolean))];
   };
   // Entregas ya marcadas: al editar se conservan (con su observación y quién la marcó); la fecha se puede cambiar.
   const entregas = Object.fromEntries(v.tramos.filter(t => t.entrega?.fecha).map(t => [t.id, t.entrega]));
@@ -483,30 +501,56 @@ function pantallaViaje() {
     $('#tramos').innerHTML = l.map((t, n) => htmlTramo(t, n, l.length, tipo())).join('');
     if (l.length > 1) [...f.querySelectorAll('.tramo')].at(-1)?.scrollIntoView({ block: 'start' });
   };
-  const dibujarFleteros = elegido => {
-    const l = visibles(S.fleteros);
-    if (elegido && !l.some(x => x.id === elegido) && S.fleteros.find(x => x.id === elegido)) l.push(S.fleteros.find(x => x.id === elegido));
-    f.fletero.innerHTML = `<option value="">${l.length ? 'Elegir…' : 'Todavía no hay: agrega con ＋'}</option>` +
-      l.map(x => `<option value="${h(x.id)}" ${x.id === elegido ? 'selected' : ''}>${h(x.nombre)}</option>`).join('');
+  // ── campos para escribir (transporte, chofer, lugares) ──
+  const candidatos = tipo => tipo === 'fleteros' ? S.fleteros
+    : tipo === 'choferes' ? S.choferes.filter(c => c.fletero === cFletero.dataset.id) : todosLugares();
+  const zonaDe = id => ZONAS.find(z => z.id === id)?.nombre || '';
+  const listas = () => {
+    if (!document.body.contains(f)) return;                 // ya se salió del formulario
+    $('#dl-fleteros').innerHTML = visibles(S.fleteros).map(x => `<option value="${h(x.nombre)}">`).join('');
+    $('#dl-choferes').innerHTML = visibles(candidatos('choferes')).map(x => `<option value="${h(x.nombre)}">`).join('');
+    $('#dl-lugares').innerHTML = visibles(todosLugares()).map(x => `<option value="${h(x.nombre)}">${h(zonaDe(x.zona))}</option>`).join('');
+    cChofer.placeholder = cFletero.dataset.id ? 'Escribir o elegir…' : 'Primero el transporte';
   };
-  const dibujarChoferes = elegido => {
-    const l = visibles(S.choferes.filter(c => c.fletero === f.fletero.value));
-    f.chofer.innerHTML = `<option value="">${f.fletero.value ? (l.length ? 'Elegir…' : 'Sin choferes: agrega con ＋') : 'Primero el transporte'}</option>` +
-      l.map(c => `<option value="${h(c.id)}" ${c.id === elegido ? 'selected' : ''}>${h(c.nombre)}</option>`).join('');
+  const elegir = (inp, id) => {
+    const anterior = inp.dataset.id;
+    inp.dataset.id = id || '';
+    inp.value = id ? (candidatos(inp.dataset.tipo).find(x => x.id === id)?.nombre || inp.value) : inp.value;
+    inp.classList.toggle('falta', !id && !!inp.value.trim());
+    if (inp === cFletero && anterior !== inp.dataset.id) {      // otro transporte: el chofer tiene que ser de ese
+      if (!candidatos('choferes').some(c => c.id === cChofer.dataset.id)) { cChofer.dataset.id = ''; cChofer.value = ''; cChofer.classList.remove('falta'); }
+    }
+    listas();
   };
+  // Lo escrito: si existe, se elige; si no, pregunta si se guarda como nuevo.
+  const resolverAhora = async inp => {
+    const txt = inp.value.trim(), tipo = inp.dataset.tipo;
+    if (!txt) return elegir(inp, '');
+    const ya = candidatos(tipo).find(x => norm(x.nombre) === norm(txt));
+    if (ya) return elegir(inp, ya.id);
+    if (tipo === 'choferes' && !cFletero.dataset.id) { aviso('Elige primero el transporte.', true); inp.value = ''; return elegir(inp, ''); }
+    const i = await agregarRecurso(tipo, { nombre: txt, zona: 'bsas', fletero: cFletero.dataset.id });
+    elegir(inp, i || '');
+  };
+  const resolver = inp => (inp._p ||= resolverAhora(inp).finally(() => { inp._p = null; }));
+  f.addEventListener('input', e => {
+    const inp = e.target.closest('.combo'); if (!inp) return;
+    const actual = candidatos(inp.dataset.tipo).find(x => x.id === inp.dataset.id);
+    if (!actual || norm(actual.nombre) !== norm(inp.value)) inp.dataset.id = '';   // se cambió lo escrito
+    inp.classList.remove('falta');
+  });
+  f.addEventListener('change', e => { const inp = e.target.closest('.combo'); if (inp) resolver(inp); });
   dibujarTramos(v.tramos);
-  dibujarFleteros(v.fletero);
-  dibujarChoferes(v.chofer);
+  listas();
 
-  f.fletero.onchange = () => dibujarChoferes('');
   $('#nuevoFletero').onclick = async () => {
     const i = await agregarRecurso('fleteros');
-    if (i) { dibujarFleteros(i); dibujarChoferes(''); }
+    if (i) elegir(cFletero, i);
   };
   $('#nuevoChofer').onclick = async () => {
-    if (!f.fletero.value) return aviso('Elige primero el transporte.', true);
-    const i = await agregarRecurso('choferes', { fletero: f.fletero.value });
-    if (i) dibujarChoferes(i);
+    if (!cFletero.dataset.id) return aviso('Elige primero el transporte.', true);
+    const i = await agregarRecurso('choferes', { fletero: cFletero.dataset.id });
+    if (i) elegir(cChofer, i);
   };
   f.addEventListener('click', async e => {
     const t = e.target;
@@ -515,23 +559,15 @@ function pantallaViaje() {
       t.closest('.tramo').remove(); dibujarTramos(leerTramos()); return;
     }
     if (t.closest('.otro-lugar')) {
-      const box = t.closest('[data-campo]');
-      t.insertAdjacentHTML('beforebegin', `<div class="conboton"><select>${opcionesLugares('')}</select>
-        <button type="button" class="boton mas-lugar" title="Agregar un lugar nuevo">＋</button>
-        <button type="button" class="boton quitar-lugar" title="Quitar">✕</button></div>`);
+      t.insertAdjacentHTML('beforebegin', filaLugar('', true));
+      t.previousElementSibling.querySelector('.combo').focus();
       return;
     }
     if (t.closest('.quitar-lugar')) { t.closest('.conboton').remove(); return; }
     if (t.closest('.mas-lugar')) {
-      const sel = t.closest('.conboton').querySelector('select');
-      const campo = t.closest('[data-campo]').dataset.campo;
+      const inp = t.closest('.conboton').querySelector('.combo');
       const i = await agregarRecurso('lugares', { zona: 'bsas' });
-      if (!i) return;
-      // refresca todas las listas de lugares conservando lo elegido
-      f.querySelectorAll('[data-campo] select').forEach(s => {
-        const val = s === sel ? i : s.value;
-        s.innerHTML = opcionesLugares(val);
-      });
+      if (i) elegir(inp, i);
     }
   });
   f.querySelectorAll('[name=tipo]').forEach(r => (r.onchange = () => {
@@ -555,12 +591,19 @@ function pantallaViaje() {
 
   f.onsubmit = async e => {
     e.preventDefault();
-    if (!f.fletero.value) return aviso('Elige el transporte (o agrégalo con ＋).', true);
+    // termina de resolver lo que se escribió (y pregunta por lo que no existe) antes de guardar
+    for (const inp of f.querySelectorAll('.combo')) {
+      if (inp._p) await inp._p;
+      if (inp.value.trim() && !inp.dataset.id) await resolver(inp);
+    }
+    const sinGuardar = [...f.querySelectorAll('.combo')].find(i => i.value.trim() && !i.dataset.id);
+    if (sinGuardar) { sinGuardar.focus(); return aviso(`"${sinGuardar.value.trim()}" no está guardado: elige uno de la lista o guárdalo.`, true); }
+    if (!cFletero.dataset.id) return aviso('Escribe o elige el transporte.', true);
     const tramos = leerTramos();
     const mal = tramos.findIndex(t => !t.origenes.length || !t.destinos.length || !t.fecha);
     if (mal >= 0) { f.querySelectorAll('.tramo')[mal].open = true; return aviso(`Tramo ${mal + 1}: falta la fecha, el origen o el destino.`, true); }
     const viaje = {
-      tipo: tipo(), fletero: f.fletero.value, chofer: f.chofer.value, tramos,
+      tipo: tipo(), fletero: cFletero.dataset.id, chofer: cChofer.dataset.id, tramos,
       ultima: tramos.reduce((m, t) => (t.fecha > m ? t.fecha : m), ''),
       cerrado: sigue ? false : (base?.cerrado ?? false),
     };

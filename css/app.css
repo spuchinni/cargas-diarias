@@ -286,3 +286,13 @@ td.acciones .entregar { border-color: var(--ok); color: var(--ok); margin-bottom
 @media (max-width: 760px) { .fila-extra, .fila-extra.con-entrega { grid-template-columns: 1fr; } }
 
 tr.sinviaje td { background: var(--mal2); }
+
+/* campos para escribir con sugerencias */
+.combo.falta { border-color: var(--mal); background: var(--mal2); }
+.parecidos .usar { margin: 4px 4px 0 0; }
+/* ojito de la contraseña */
+.login .clave { position: relative; }
+.login .clave input { padding-right: 44px; }
+.login .ojo { position: absolute; right: 6px; top: 4px; height: 36px; width: 36px; border: 0; background: none; cursor: pointer;
+  font-size: 1.05rem; opacity: .55; border-radius: 6px; }
+.login .ojo:hover, .login .ojo.activo { opacity: 1; background: #eef1f4; }
