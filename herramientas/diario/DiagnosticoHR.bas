@@ -24,24 +24,23 @@ Public Sub DiagnosticoHRManuales()
     ws.Range("A2").Value = "Numeros buscados (de HR_manuales.xlsx): " & Unidos(nums)
     f = 4
 
-    ' --- vuelta 3: las ultimas filas de HR_manuales contra los comprobantes "V" (viaje completo) ---
-    f = FilasManuales(ws, f, "1) Ultimas 15 filas de HR_manuales.xlsx (para comparar)")
-    f = Bloque(ws, f, con, "2) Tipos de comprobante desde el 01/11 (letra, centro emisor, tipo de pedido, cantidad)", _
-        "SELECT CBT_LETCBT, CBT_CENEMI, Cbt_TIPPED, COUNT(*) AS cant, SUM(CASE WHEN ISNULL(CBT_ADIC1,'') <> '' THEN 1 ELSE 0 END) AS con_transporte " & _
-        "FROM COMPROB WHERE CBT_FECCBT >= '20261101' GROUP BY CBT_LETCBT, CBT_CENEMI, Cbt_TIPPED ORDER BY COUNT(*) DESC")
-    f = Bloque(ws, f, con, "3) Comprobantes letra V desde el 01/10 (como el 5097 de Cepas con TTE DACOS)", _
-        "SELECT TOP 80 CBT_LETCBT, CBT_CENEMI, CBT_NROCBT, CBT_FECCBT, CBT_FEENTR, CBT_NROCLI, CBT_NOMRTE, CBT_NOMDES, CBT_LOCDES, CBT_BULTOS, CBT_KILOSA, " & _
-        "CBT_FLETE, CBT_VADESE, CBT_NROHRU, 'n' + LTRIM(RTRIM(ISNULL(CBT_DESCR2,''))) AS descr2, LTRIM(RTRIM(ISNULL(CBT_ADIC1,''))) AS adic1, " & _
-        "LTRIM(RTRIM(ISNULL(CBT_ADIC2,''))) AS adic2, CBT_ESTADO, Cbt_TIPPED, CBT_USUARI " & _
-        "FROM COMPROB WHERE CBT_LETCBT = 'V' AND CBT_FECCBT >= '20261001' ORDER BY CBT_FECCBT DESC")
-    f = Bloque(ws, f, con, "4) Comprobantes desde el 01/11 con transporte escrito (ADIC1), que no sean letra V", _
-        "SELECT TOP 40 CBT_LETCBT, CBT_CENEMI, CBT_NROCBT, CBT_FECCBT, CBT_NROCLI, CBT_NOMRTE, CBT_NOMDES, CBT_LOCDES, CBT_FLETE, CBT_NROHRU, " & _
+    ' --- vuelta 4: Cepas = comprobantes letra V (RSV); falta ver Loginter y donde queda el transporte ---
+    Dim v As Variant
+    For Each v In ValoresLoginter()
+        f = Bloque(ws, f, con, "1) Loginter de HR_manuales: comprobantes con flete parecido a " & v, _
+            "SELECT TOP 10 CBT_LETCBT, CBT_CENEMI, CBT_NROCBT, CBT_FECCBT, CBT_FEENTR, CBT_NROCLI, CBT_NOMRTE, CBT_NOMDES, CBT_LOCDES, CBT_FLETE, CBT_VADESE, " & _
+            "'n' + ISNULL(CBT_NROHRU,'') AS hr, 'n' + LTRIM(RTRIM(ISNULL(CBT_DESCR2,''))) AS descr2, LTRIM(RTRIM(ISNULL(CBT_ADIC1,''))) AS adic1, Cbt_TIPPED " & _
+            "FROM COMPROB WHERE CBT_FLETE BETWEEN " & v & " - 20 AND " & v & " + 20 AND CBT_FECCBT >= '20261001'")
+    Next
+    f = Bloque(ws, f, con, "2) Remitos de Fratelli Branca (cliente 66) con flete de viaje completo (mas de 1.500.000) desde el 01/10", _
+        "SELECT TOP 30 CBT_LETCBT, CBT_CENEMI, CBT_NROCBT, CBT_FECCBT, CBT_FEENTR, CBT_NOMDES, CBT_LOCDES, CBT_FLETE, 'n' + ISNULL(CBT_NROHRU,'') AS hr, " & _
         "'n' + LTRIM(RTRIM(ISNULL(CBT_DESCR2,''))) AS descr2, LTRIM(RTRIM(ISNULL(CBT_ADIC1,''))) AS adic1, Cbt_TIPPED " & _
-        "FROM COMPROB WHERE CBT_LETCBT <> 'V' AND ISNULL(CBT_ADIC1,'') <> '' AND CBT_FECCBT >= '20261101' ORDER BY CBT_FECCBT DESC")
-    f = Bloque(ws, f, con, "5) HR del emisor 9999 desde el 12/11 (resumen por HR)", _
-        "SELECT 'n' + c.RHR_NROHRU AS hr, c.RHR_FERECE, d.RHD_NROCLI, COUNT(*) AS remitos, SUM(ISNULL(d.CBT_BULTOS,0)) AS bultos, " & _
-        "MIN(ISNULL(d.CBT_LOCDES,'')) AS una_localidad FROM RECHRCA c INNER JOIN RECHRDE d ON d.CBT_NROHRU = c.RHR_NROHRU " & _
-        "WHERE LEFT(c.RHR_NROHRU,4) = '9999' AND c.RHR_FERECE >= '20261112' GROUP BY c.RHR_NROHRU, c.RHR_FERECE, d.RHD_NROCLI ORDER BY c.RHR_FERECE")
+        "FROM COMPROB WHERE CBT_NROCLI = 66 AND CBT_FLETE > 1500000 AND CBT_FECCBT >= '20261001' ORDER BY CBT_FECCBT DESC")
+    f = Bloque(ws, f, con, "3) Comprobantes V de Cepas 6709, 6688, 5890 y 5097, todas las columnas (para ver donde queda el transporte)", _
+        "SELECT * FROM COMPROB WHERE CBT_LETCBT = 'V' AND CBT_NROCBT IN (6709, 6688, 5890, 5097)")
+    f = Bloque(ws, f, con, "4) Comprobantes V que estan en alguna HR recibida (RECHRDE)", _
+        "SELECT TOP 30 'n' + d.CBT_NROHRU AS hr, c.RHR_FERECE, d.CBT_LETCBT, d.CBT_CENEMI, d.CBT_NROCBT, LTRIM(RTRIM(ISNULL(d.CBT_ADIC1,''))) AS adic1 " & _
+        "FROM RECHRDE d INNER JOIN RECHRCA c ON c.RHR_NROHRU = d.CBT_NROHRU WHERE d.CBT_LETCBT = 'V' ORDER BY c.RHR_FERECE DESC")
     ws.Columns("A:N").AutoFit
     Application.ScreenUpdating = True
     MsgBox "Listo. Revisa el Excel ""Diagnostico"" que quedo abierto: mandame una captura o guardalo y subilo.", vbInformation
@@ -93,6 +92,22 @@ Private Function FilasManuales(ByVal ws As Worksheet, ByVal f As Long, ByVal tit
     wb.Close SaveChanges:=False
     On Error GoTo 0
     FilasManuales = f + ultima - desde + 3
+End Function
+
+' Los valores (con punto decimal) de las filas de Loginter entre las ultimas 15 de HR_manuales.xlsx.
+Private Function ValoresLoginter() As Collection
+    Dim res As New Collection, wb As Workbook, h As Worksheet, ultima As Long, i As Long
+    Set wb = Workbooks.Open(CARPETA & "\HR_manuales.xlsx", 0, True)
+    Set h = wb.Worksheets(1)
+    ultima = h.Cells(h.Rows.Count, 3).End(xlUp).Row
+    For i = ultima To 2 Step -1
+        If ultima - i >= 15 Then Exit For
+        If InStr(1, CStr(h.Cells(i, 5).Value & ""), "LOGINTER", vbTextCompare) > 0 And IsNumeric(h.Cells(i, 7).Value) Then
+            res.Add Trim$(Str$(Round(CDbl(h.Cells(i, 7).Value), 2)))
+        End If
+    Next
+    wb.Close SaveChanges:=False
+    Set ValoresLoginter = res
 End Function
 
 ' La cadena de conexion de planilla_hr_recibidas.vbs (linea Const CONEXION = "...").
