@@ -639,75 +639,114 @@ Private Function NombresDe(ByVal f As Object) As Collection
 End Function
 
 ' ------------------------------------------------------------------ Excel de salida
+' Hoja "Viajes": un viaje de un solo tramo va en una fila; uno de varios tramos lleva una fila resumen en negrita
+' (fecha del primer tramo, transporte, chofer, "N tramos", estado del ultimo tramo) y debajo sus tramos agrupados
+' (contraidos, boton +/- arriba). Formato de tabla hecho a mano (encabezado fijo, autofiltro, bordes, filas
+' alternadas por viaje): una tabla de Excel (ListObject) no convive bien con las filas resumen y el agrupado.
+' Hoja "HR sin viaje": tabla de Excel (ListObject). Igual que "Exportar a Excel" de la app (js/reporte.js).
 Private Function GuardarExcel(ByVal viajes As Collection, ByVal cruce As Object, ByVal fleteros As Collection, ByVal lugaresCol As Collection, _
                               ByVal choferes As Collection, ByVal desde As String, ByVal destino As String) As Long
-    Dim nomF As Object, nomC As Object, nomL As Object, x As Variant, l As Variant
-    Dim filasT() As Object, n As Long, i As Long, j As Long, tmp As Object
-    Dim datos() As Variant, p As Object, r As Variant, s As String, k As Long
-    Dim wb As Workbook, ws As Worksheet, ws2 As Worksheet, sob As Collection, anchos As Variant, tmpF As String
-    Dim porCarga As Object, v As Object, t As Object
+    Dim nomF As Object, nomC As Object, nomL As Object, porCarga As Object, x As Variant, kv As Variant
+    Dim porViaje As Object, grupos() As Collection, nG As Long, g As Collection, tmp As Collection
+    Dim n As Long, i As Long, j As Long, k As Long, filas As Long, fila As Long, ini As Long
+    Dim datos() As Variant, tipoF() As Long, bloqueF() As Long, r As Variant
+    Dim prim As Object, ult As Object, v As Object
+    Dim wb As Workbook, ws As Worksheet, ws2 As Worksheet, sob As Collection, lo As ListObject, tmpF As String
 
     Set nomF = Nombres(fleteros): Set nomC = Nombres(choferes): Set nomL = Nombres(TodosLugares(lugaresCol))
     Set porCarga = cruce("porCarga")
 
-    ' tramos desde "desde", de mas viejo a mas nuevo (la app lista al reves y exporta invertido)
-    ReDim filasT(1 To 1)
+    ' tramos desde "desde", juntos por viaje (en el orden de sus tramos)
+    Set porViaje = NuevoDict()
+    ReDim grupos(1 To 1)
     For Each x In TramosPlanos(viajes)
-        If x("fecha") >= desde Then n = n + 1: ReDim Preserve filasT(1 To n): Set filasT(n) = x
+        If x("fecha") >= desde Then
+            n = n + 1
+            If Not porViaje.Exists(x("viaje")("id")) Then
+                nG = nG + 1: ReDim Preserve grupos(1 To nG): Set grupos(nG) = New Collection
+                porViaje.Add x("viaje")("id"), nG
+            End If
+            grupos(porViaje(x("viaje")("id"))).Add x
+        End If
     Next
-    For i = 2 To n
-        Set tmp = filasT(i): j = i - 1
+    ' viajes de mas viejo a mas nuevo, por su primer tramo (fecha y despues orden de carga)
+    For i = 2 To nG
+        Set tmp = grupos(i): j = i - 1
         Do While j >= 1
-            If filasT(j)("fecha") < tmp("fecha") Then Exit Do
-            If filasT(j)("fecha") = tmp("fecha") And filasT(j)("creada") <= tmp("creada") Then Exit Do
-            Set filasT(j + 1) = filasT(j): j = j - 1
+            If grupos(j)(1)("fecha") < tmp(1)("fecha") Then Exit Do
+            If grupos(j)(1)("fecha") = tmp(1)("fecha") And grupos(j)(1)("creada") <= tmp(1)("creada") Then Exit Do
+            Set grupos(j + 1) = grupos(j): j = j - 1
         Loop
-        Set filasT(j + 1) = tmp
+        Set grupos(j + 1) = tmp
+    Next
+    For i = 1 To nG
+        If grupos(i).Count = 1 Then filas = filas + 1 Else filas = filas + grupos(i).Count + 1
     Next
 
-    ReDim datos(0 To n, 1 To 14)
+    ' valores: fila 0 = encabezado; tipoF 0 = viaje de un tramo, 1 = resumen del viaje, 2 = tramo agrupado
+    ReDim datos(0 To filas, 1 To 14): ReDim tipoF(0 To filas): ReDim bloqueF(0 To filas)
     r = Array("FECHA", "TIPO", "TRANSPORTE", "CHOFER", "TRAMO", "ORIGEN", "DESTINO", "N" & ChrW(176) & " EMBARQUE", "OBSERVACION", _
               "VISADO", "HR RECIBIDA", "FECHA RECEP.", "D" & ChrW(205) & "AS", "CARG" & ChrW(211))
     For k = 1 To 14: datos(0, k) = r(k - 1): Next
-    For i = 1 To n
-        Set x = filasT(i): Set v = x("viaje"): Set t = x("tramo")
-        If porCarga.Exists(x("id")) Then Set p = porCarga(x("id")) Else Set p = NuevoDict(): Set p("recepciones") = New Collection
-        datos(i, 1) = AFechaExcel(x("fecha"))
-        datos(i, 2) = IIf(Txt(v, "tipo") = "ada", "ADA", IIf(Txt(v, "tipo") = "tercero", "Tercero", ""))
-        datos(i, 3) = Nombre(nomF, Txt(v, "fletero"))
-        datos(i, 4) = Nombre(nomC, Txt(v, "chofer"))
-        datos(i, 5) = (x("n") + 1) & "/" & v("tramos").Count
-        datos(i, 6) = Unir(nomL, Lista(t, "origenes"))
-        datos(i, 7) = Unir(nomL, Lista(t, "destinos"))
-        datos(i, 8) = Txt(t, "embarque")
-        datos(i, 9) = Txt(t, "aclaracion")
-        datos(i, 10) = TextoEstado(Txt(p, "estado"))
-        s = ""
-        For Each r In p("recepciones")
-            s = s & IIf(Len(s) > 0, " / ", "") & Txt(r, "embarque")
-        Next
-        datos(i, 11) = s
-        If Not Obj(p, "entrega") Is Nothing Then
-            datos(i, 12) = AFechaExcel(Txt(p("entrega"), "fecha"))
-        ElseIf p("recepciones").Count > 0 Then
-            datos(i, 12) = AFechaExcel(Txt(p("recepciones")(1), "fecha"))
+    fila = 0
+    For i = 1 To nG
+        Set g = grupos(i)
+        If g.Count = 1 Then
+            fila = fila + 1: tipoF(fila) = 0: bloqueF(fila) = i
+            FilaTramo datos, fila, g(1), porCarga, nomF, nomC, nomL
         Else
-            datos(i, 12) = Empty
+            Set prim = g(1): Set ult = g(g.Count): Set v = prim("viaje")
+            fila = fila + 1: tipoF(fila) = 1: bloqueF(fila) = i
+            datos(fila, 1) = AFechaExcel(prim("fecha"))
+            datos(fila, 2) = TextoTipo(Txt(v, "tipo"))
+            datos(fila, 3) = Nombre(nomF, Txt(v, "fletero"))
+            datos(fila, 4) = Nombre(nomC, Txt(v, "chofer"))
+            datos(fila, 5) = g.Count & " tramos"
+            datos(fila, 6) = Unir(nomL, Lista(prim("tramo"), "origenes"))
+            datos(fila, 7) = Unir(nomL, Lista(ult("tramo"), "destinos"))
+            datos(fila, 10) = TextoEstado(Txt(EstadoDe(porCarga, ult("id")), "estado"))
+            If Not Obj(v, "usuario") Is Nothing Then datos(fila, 14) = Txt(v("usuario"), "nombre")
+            For Each x In g
+                fila = fila + 1: tipoF(fila) = 2: bloqueF(fila) = i
+                FilaTramo datos, fila, x, porCarga, nomF, nomC, nomL
+            Next
         End If
-        If Not Obj(p, "entrega") Is Nothing Or p("recepciones").Count > 0 Then datos(i, 13) = Num(p, "dias") Else datos(i, 13) = Empty
-        If Not Obj(v, "usuario") Is Nothing Then datos(i, 14) = Txt(v("usuario"), "nombre")
     Next
 
     Set wb = Workbooks.Add(xlWBATWorksheet)
     Set ws = wb.Worksheets(1)
     ws.Name = "Viajes"
-    ws.Columns(8).NumberFormat = "@"      ' N EMBARQUE y HR RECIBIDA como texto (no 6,1E+09)
-    ws.Columns(11).NumberFormat = "@"
-    ws.Range("A1").Resize(n + 1, 14).Value = datos
+    ' columnas de texto ANTES de cargar: TRAMO "1/4" no se vuelve fecha, N EMBARQUE no se vuelve numero
+    For Each kv In Array(2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 14)
+        ws.Columns(kv).NumberFormat = "@"
+    Next
     ws.Columns(1).NumberFormat = "dd/mm/yyyy"
     ws.Columns(12).NumberFormat = "dd/mm/yyyy"
-    anchos = Array(12, 8, 20, 20, 6, 30, 30, 14, 36, 18, 16, 12, 6, 14)
-    For k = 1 To 14: ws.Columns(k).ColumnWidth = anchos(k - 1): Next
+    ws.Range("A1").Resize(filas + 1, 14).Value = datos
+    ws.Cells.Font.Name = "Calibri": ws.Cells.Font.Size = 11
+    FormatoTabla ws.Range("A1").Resize(filas + 1, 14)
+    For fila = 1 To filas
+        If bloqueF(fila) Mod 2 = 0 Then ws.Range(ws.Cells(fila + 1, 1), ws.Cells(fila + 1, 14)).Interior.Color = RGB(238, 243, 249)
+        If tipoF(fila) = 1 Then ws.Range(ws.Cells(fila + 1, 1), ws.Cells(fila + 1, 14)).Font.Bold = True
+        If tipoF(fila) = 2 Then ws.Cells(fila + 1, 5).IndentLevel = 1
+    Next
+    Autoajustar ws.Range("A1").Resize(filas + 1, 14)
+
+    ' agrupado: cada viaje de varios tramos, con el boton +/- en su fila resumen (arriba), contraido
+    ws.Outline.SummaryRow = xlAbove
+    fila = 1
+    Do While fila <= filas
+        If tipoF(fila) = 2 Then
+            ini = fila
+            Do While fila < filas
+                If tipoF(fila + 1) <> 2 Or bloqueF(fila + 1) <> bloqueF(ini) Then Exit Do
+                fila = fila + 1
+            Loop
+            ws.Rows((ini + 1) & ":" & (fila + 1)).Group
+        End If
+        fila = fila + 1
+    Loop
+    ws.Outline.ShowLevels RowLevels:=1
 
     Set sob = cruce("sobrantes")
     If sob.Count > 0 Then
@@ -716,17 +755,25 @@ Private Function GuardarExcel(ByVal viajes As Collection, ByVal cruce As Object,
         ReDim datos(0 To sob.Count, 1 To 5)
         datos(0, 1) = "FECHA RECEP.": datos(0, 2) = "N" & ChrW(176) & " EMBARQUE": datos(0, 3) = "TRANSPORTE": datos(0, 4) = "VALOR": datos(0, 5) = "REMITOS"
         i = 0
-        For Each r In sob
+        For Each x In sob
             i = i + 1
-            datos(i, 1) = AFechaExcel(Txt(r, "fecha")): datos(i, 2) = Txt(r, "embarque"): datos(i, 3) = Txt(r, "fletero")
-            If EsNumero(r("valor")) Then datos(i, 4) = r("valor")
-            If EsNumero(r("remitos")) Then datos(i, 5) = r("remitos")
+            datos(i, 1) = AFechaExcel(Txt(x, "fecha")): datos(i, 2) = Txt(x, "embarque"): datos(i, 3) = Txt(x, "fletero")
+            If EsNumero(x("valor")) Then datos(i, 4) = x("valor")
+            If EsNumero(x("remitos")) Then datos(i, 5) = x("remitos")
         Next
         ws2.Columns(2).NumberFormat = "@"
-        ws2.Range("A1").Resize(sob.Count + 1, 5).Value = datos
+        ws2.Columns(3).NumberFormat = "@"
         ws2.Columns(1).NumberFormat = "dd/mm/yyyy"
+        ws2.Columns(4).NumberFormat = "#,##0.00"
+        ws2.Range("A1").Resize(sob.Count + 1, 5).Value = datos
+        ws2.Cells.Font.Name = "Calibri": ws2.Cells.Font.Size = 11
+        Set lo = ws2.ListObjects.Add(xlSrcRange, ws2.Range("A1").Resize(sob.Count + 1, 5), , xlYes)
+        lo.Name = "HRSinViaje"
+        lo.TableStyle = "TableStyleMedium2"
+        Autoajustar ws2.Range("A1").Resize(sob.Count + 1, 5)
+        FijarEncabezado ws2
     End If
-    ws.Activate
+    FijarEncabezado ws
 
     ' se guarda al lado y despues se reemplaza: nunca queda un Excel a medias en la carpeta compartida
     tmpF = Left$(destino, Len(destino) - 5) & " (guardando).xlsx"
@@ -746,6 +793,95 @@ Private Function GuardarExcel(ByVal viajes As Collection, ByVal cruce As Object,
     Name tmpF As destino
     GuardarExcel = n
 End Function
+
+' Una fila de tramo (mismas columnas que la app).
+Private Sub FilaTramo(ByRef datos() As Variant, ByVal i As Long, ByVal x As Object, ByVal porCarga As Object, _
+                      ByVal nomF As Object, ByVal nomC As Object, ByVal nomL As Object)
+    Dim v As Object, t As Object, p As Object, r As Variant, s As String
+    Set v = x("viaje"): Set t = x("tramo"): Set p = EstadoDe(porCarga, x("id"))
+    datos(i, 1) = AFechaExcel(x("fecha"))
+    datos(i, 2) = TextoTipo(Txt(v, "tipo"))
+    datos(i, 3) = Nombre(nomF, Txt(v, "fletero"))
+    datos(i, 4) = Nombre(nomC, Txt(v, "chofer"))
+    datos(i, 5) = (x("n") + 1) & "/" & v("tramos").Count
+    datos(i, 6) = Unir(nomL, Lista(t, "origenes"))
+    datos(i, 7) = Unir(nomL, Lista(t, "destinos"))
+    datos(i, 8) = Txt(t, "embarque")
+    datos(i, 9) = Txt(t, "aclaracion")
+    datos(i, 10) = TextoEstado(Txt(p, "estado"))
+    For Each r In p("recepciones")
+        s = s & IIf(Len(s) > 0, " / ", "") & Txt(r, "embarque")
+    Next
+    datos(i, 11) = s
+    If Not Obj(p, "entrega") Is Nothing Then
+        datos(i, 12) = AFechaExcel(Txt(p("entrega"), "fecha"))
+    ElseIf p("recepciones").Count > 0 Then
+        datos(i, 12) = AFechaExcel(Txt(p("recepciones")(1), "fecha"))
+    End If
+    If Not Obj(p, "entrega") Is Nothing Or p("recepciones").Count > 0 Then datos(i, 13) = Num(p, "dias")
+    If Not Obj(v, "usuario") Is Nothing Then datos(i, 14) = Txt(v("usuario"), "nombre")
+End Sub
+
+Private Function EstadoDe(ByVal porCarga As Object, ByVal id As String) As Object
+    Dim d As Object
+    If porCarga.Exists(id) Then
+        Set d = porCarga(id)
+    Else
+        Set d = NuevoDict(): Set d("recepciones") = New Collection
+    End If
+    Set EstadoDe = d
+End Function
+
+Private Function TextoTipo(ByVal t As String) As String
+    Select Case t
+        Case "ada": TextoTipo = "ADA"
+        Case "tercero": TextoTipo = "Tercero"
+    End Select
+End Function
+
+' Encabezado azul con letra blanca, bordes finos grises y autofiltro.
+Private Sub FormatoTabla(ByVal rng As Range)
+    Dim b As Variant
+    With rng.Rows(1)
+        .Interior.Color = RGB(33, 80, 150)
+        .Font.Color = RGB(255, 255, 255)
+        .Font.Bold = True
+    End With
+    On Error Resume Next                 ' los bordes "inside" no existen si hay una sola fila
+    For Each b In Array(xlEdgeLeft, xlEdgeTop, xlEdgeBottom, xlEdgeRight, xlInsideVertical, xlInsideHorizontal)
+        With rng.Borders(b)
+            .LineStyle = xlContinuous
+            .Weight = xlThin
+            .Color = RGB(217, 222, 230)
+        End With
+    Next
+    On Error GoTo 0
+    rng.AutoFilter
+End Sub
+
+' Autoajusta el ancho de las columnas al contenido, con tope de 60.
+Private Sub Autoajustar(ByVal rng As Range)
+    Dim c As Range
+    rng.Columns.AutoFit
+    For Each c In rng.Columns
+        If c.ColumnWidth > 60 Then c.ColumnWidth = 60
+        If c.ColumnWidth < 8 Then c.ColumnWidth = 8
+    Next
+End Sub
+
+' Inmoviliza la fila 1 (encabezado fijo).
+Private Sub FijarEncabezado(ByVal ws As Worksheet)
+    On Error Resume Next                 ' si Excel corre oculto y no puede, el Excel se guarda igual
+    ws.Parent.Activate
+    ws.Activate
+    With ws.Parent.Windows(1)
+        .FreezePanes = False
+        .SplitColumn = 0
+        .SplitRow = 1
+        .FreezePanes = True
+    End With
+    ws.Range("A1").Select
+End Sub
 
 Private Function TextoEstado(ByVal e As String) As String
     Select Case e

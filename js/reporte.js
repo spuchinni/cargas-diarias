@@ -43,26 +43,95 @@ export function calcularCruce(viajes, recs, cat, hoyStr) {
   return c;
 }
 
-// Excel con las mismas columnas que "Todos los viajes" (hoja Viajes) y las HR recibidas sin viaje.
-// lista = tramos (de tramosPlanos), más nuevo primero. n = { fletero(id), chofer(id), lugares(ids) } dan los nombres.
-export function libroExcel(XLSX, lista, cruce, n) {
-  const fecha = s => new Date(s + 'T12:00:00');
-  const filas = [...lista].reverse().map(x => {
+// ───────────── Excel ("Exportar a Excel" de la app; la macro CargasDiarias.bas arma lo mismo) ─────────────
+export const COLUMNAS = ['FECHA', 'TIPO', 'TRANSPORTE', 'CHOFER', 'TRAMO', 'ORIGEN', 'DESTINO', 'N° EMBARQUE', 'OBSERVACION',
+  'VISADO', 'HR RECIBIDA', 'FECHA RECEP.', 'DÍAS', 'CARGÓ'];
+const COL_FECHAS = [0, 11];                     // FECHA y FECHA RECEP.
+const fechaXls = s => (s ? new Date(Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10))) : '');
+
+// Filas de la hoja Viajes, agrupadas por viaje: un viaje con un solo tramo va en una fila ("solo");
+// uno con varios lleva una fila "resumen" (fecha del primer tramo, transporte, chofer, "N tramos", estado del último)
+// y debajo sus tramos ("tramo"). bloque = número de viaje (para alternar el color). Orden: del más viejo al más nuevo.
+// lista = tramos (de tramosPlanos). n = { fletero(id), chofer(id), lugares(ids) } dan los nombres.
+export function filasViajes(lista, cruce, n) {
+  const porViaje = new Map();
+  for (const x of lista) {
+    if (!porViaje.has(x.viaje.id)) porViaje.set(x.viaje.id, []);
+    porViaje.get(x.viaje.id).push(x);
+  }
+  const grupos = [...porViaje.values()].map(l => l.sort((a, b) => a.n - b.n))
+    .sort((a, b) => a[0].fecha.localeCompare(b[0].fecha) || (a[0].creada || 0) - (b[0].creada || 0));
+  const tramo = x => {
     const p = cruce.porCarga[x.id] || {};
-    return {
-      FECHA: fecha(x.fecha), TIPO: TIPOS[x.viaje.tipo]?.corto || '', TRANSPORTE: n.fletero(x.fletero), CHOFER: n.chofer(x.viaje.chofer),
-      TRAMO: `${x.n + 1}/${x.viaje.tramos.length}`, ORIGEN: n.lugares(x.tramo.origenes), DESTINO: n.lugares(x.tramo.destinos),
-      'N° EMBARQUE': x.embarque || '', OBSERVACION: x.tramo.aclaracion || '', VISADO: ESTADOS[p.estado]?.txt || '',
-      'HR RECIBIDA': (p.recepciones || []).map(r => r.embarque).join(' / '),
-      'FECHA RECEP.': p.entrega ? fecha(p.entrega.fecha) : p.recepciones?.length ? fecha(p.recepciones[0].fecha) : '',
-      'DÍAS': p.entrega || p.recepciones?.length ? p.dias : '', 'CARGÓ': x.viaje.usuario?.nombre || '',
-    };
+    return [
+      fechaXls(x.fecha), TIPOS[x.viaje.tipo]?.corto || '', n.fletero(x.fletero), n.chofer(x.viaje.chofer),
+      `${x.n + 1}/${x.viaje.tramos.length}`, n.lugares(x.tramo.origenes), n.lugares(x.tramo.destinos),
+      x.embarque || '', x.tramo.aclaracion || '', ESTADOS[p.estado]?.txt || '',
+      (p.recepciones || []).map(r => r.embarque).join(' / '),
+      p.entrega ? fechaXls(p.entrega.fecha) : p.recepciones?.length ? fechaXls(p.recepciones[0].fecha) : '',
+      p.entrega || p.recepciones?.length ? p.dias : '', x.viaje.usuario?.nombre || '',
+    ];
+  };
+  const filas = [];
+  grupos.forEach((l, bloque) => {
+    if (l.length === 1) return filas.push({ tipo: 'solo', bloque, valores: tramo(l[0]) });
+    const v = l[0].viaje, ult = l.at(-1), p = cruce.porCarga[ult.id] || {};
+    filas.push({ tipo: 'resumen', bloque, valores: [
+      fechaXls(l[0].fecha), TIPOS[v.tipo]?.corto || '', n.fletero(v.fletero), n.chofer(v.chofer),
+      `${l.length} tramos`, n.lugares(l[0].tramo.origenes), n.lugares(ult.tramo.destinos),
+      '', '', ESTADOS[p.estado]?.txt || '', '', '', '', v.usuario?.nombre || '',
+    ] });
+    l.forEach(x => filas.push({ tipo: 'tramo', bloque, valores: tramo(x) }));
   });
-  const ws = XLSX.utils.json_to_sheet(filas, { cellDates: true, dateNF: 'dd/mm/yyyy' });
-  ws['!cols'] = [12, 8, 20, 20, 6, 30, 30, 14, 36, 18, 16, 12, 6, 14].map(w => ({ wch: w }));
-  const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, 'Viajes');
-  const sob = cruce.sobrantes.map(r => ({ 'FECHA RECEP.': fecha(r.fecha), 'N° EMBARQUE': r.embarque, TRANSPORTE: r.fletero, VALOR: r.valor, REMITOS: r.remitos }));
-  if (sob.length) XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(sob, { cellDates: true, dateNF: 'dd/mm/yyyy' }), 'HR sin viaje');
+  return filas;
+}
+
+// Libro con formato (ExcelJS): hoja Viajes con encabezado fijo, autofiltro, bordes, filas alternadas por viaje y
+// los tramos agrupados debajo de su viaje (contraídos, botón +/- arriba); hoja "HR sin viaje" como tabla de Excel.
+// En Viajes no se usa una tabla de Excel (ListObject) porque las filas resumen y el agrupado no conviven bien con ella.
+export function libroExcelFormato(ExcelJS, lista, cruce, n) {
+  const AZUL = 'FF215096', BANDA = 'FFEEF3F9', BORDE = { style: 'thin', color: { argb: 'FFD9DEE6' } };
+  const filas = filasViajes(lista, cruce, n);
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet('Viajes', {
+    views: [{ state: 'frozen', ySplit: 1 }],
+    properties: { outlineLevelRow: 1, outlineProperties: { summaryBelow: false } },
+  });
+  ws.addRow(COLUMNAS);
+  for (const f of filas) {
+    const r = ws.addRow(f.valores);
+    if (f.tipo === 'resumen') r.font = { name: 'Calibri', size: 11, bold: true };
+    if (f.tipo === 'tramo') { r.outlineLevel = 1; r.hidden = true; r.getCell(5).alignment = { indent: 1 }; }
+    if (f.bloque % 2 === 1) r.eachCell({ includeEmpty: true }, c => (c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: BANDA } }));
+  }
+  const cab = ws.getRow(1);
+  cab.font = { name: 'Calibri', size: 11, bold: true, color: { argb: 'FFFFFFFF' } };
+  cab.eachCell(c => (c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: AZUL } }));
+  for (let i = 1; i <= ws.rowCount; i++) {
+    const r = ws.getRow(i);
+    for (let c = 1; c <= COLUMNAS.length; c++) r.getCell(c).border = { top: BORDE, left: BORDE, bottom: BORDE, right: BORDE };
+  }
+  ws.autoFilter = { from: { row: 1, column: 1 }, to: { row: Math.max(1, ws.rowCount), column: COLUMNAS.length } };
+  ajustarColumnas(ws, [COLUMNAS, ...filas.map(f => f.valores)], COL_FECHAS);
+
+  const sob = cruce.sobrantes;
+  if (sob.length) {
+    const ws2 = wb.addWorksheet('HR sin viaje', { views: [{ state: 'frozen', ySplit: 1 }] });
+    const cols = ['FECHA RECEP.', 'N° EMBARQUE', 'TRANSPORTE', 'VALOR', 'REMITOS'];
+    const datos = sob.map(r => [fechaXls(r.fecha), r.embarque || '', r.fletero || '', r.valor ?? null, r.remitos ?? null]);
+    ws2.addTable({ name: 'HRSinViaje', ref: 'A1', headerRow: true, style: { theme: 'TableStyleMedium2', showRowStripes: true },
+      columns: cols.map(name => ({ name, filterButton: true })), rows: datos });
+    ws2.getColumn(4).numFmt = '#,##0.00';
+    ajustarColumnas(ws2, [cols, ...datos], [0]);
+  }
   return wb;
+}
+
+// Ancho de columnas según el contenido (como "Autoajustar"), con tope; fechas en dd/mm/yyyy.
+function ajustarColumnas(ws, filas, colFechas) {
+  filas[0].forEach((_, c) => {
+    const largo = Math.max(...filas.map(f => (f[c] instanceof Date ? 10 : String(f[c] ?? '').length)));
+    ws.getColumn(c + 1).width = Math.min(Math.max(largo + 2, 8), 60);
+    if (colFechas.includes(c)) ws.getColumn(c + 1).numFmt = 'dd/mm/yyyy';
+  });
 }

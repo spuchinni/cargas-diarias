@@ -1,7 +1,7 @@
 import { Datos, DEMO, deMail } from './datos.js';
 import { ZONAS, TIPOS, LUGARES_FIJOS } from './semilla.js';
 import { leerPlanillaHR, ESTADOS, LIMITE_HS } from './cruce.js';
-import { claveTramo, tramosPlanos, todosLugares as lugaresCon, vaABase, desdeCuando, calcularCruce, libroExcel } from './reporte.js';
+import { claveTramo, tramosPlanos, todosLugares as lugaresCon, vaABase, desdeCuando, calcularCruce, libroExcelFormato } from './reporte.js';
 import { hoy, fechaAr, sumarDias, dias, norm, id as nuevoId } from './util.js';
 
 // ───────────── estado ─────────────
@@ -653,9 +653,29 @@ function pantallaViajes() {
   $('#excel').onclick = () => exportar(lista);
 }
 
-function exportar(lista) {
-  if (!window.XLSX) return aviso('Falta la librería de Excel (¿sin internet?).', true);
-  XLSX.writeFile(libroExcel(XLSX, lista, S.cruce, { fletero, chofer, lugares }), `VIAJES_${hoy()}.xlsx`);
+// ExcelJS (escribe Excel con formato: negritas, colores, agrupado). Se baja recién al exportar.
+let cargandoExcelJS = null;
+function excelJS() {
+  if (window.ExcelJS) return Promise.resolve(window.ExcelJS);
+  return (cargandoExcelJS ||= new Promise((ok, mal) => {
+    const s = document.createElement('script');
+    s.src = 'https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js';
+    s.onload = () => ok(window.ExcelJS);
+    s.onerror = () => { cargandoExcelJS = null; mal(new Error('No se pudo cargar la librería de Excel (¿sin internet?)')); };
+    document.head.appendChild(s);
+  }));
+}
+
+async function exportar(lista) {
+  const b = $('#excel'); if (b) b.disabled = true;
+  try {
+    const wb = libroExcelFormato(await excelJS(), lista, S.cruce, { fletero, chofer, lugares });
+    const blob = new Blob([await wb.xlsx.writeBuffer()], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: `VIAJES_${hoy()}.xlsx` });
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  } catch (e) { aviso('No se pudo exportar: ' + e.message, true); }
+  if (b) b.disabled = false;
 }
 
 // ───────────── HR recibidas ─────────────

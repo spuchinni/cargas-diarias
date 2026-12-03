@@ -8,8 +8,12 @@ frena ningún programa nuevo.
 2. Si en `E:\Usuario\Desktop\DAVID` está la planilla de HR recibidas de las últimas 36 hs, la sube a la app
    (igual que el botón 📥 HR recibidas), así el visado queda al día.
 3. Guarda **Todos los viajes** de los últimos 30 días (y los que siguen abiertos) en
-   `\\192.168.10.105\ada s.a\CARGAS DIARIAS.xlsx`, con las mismas columnas que "Exportar a Excel"
-   y la hoja "HR sin viaje". El mail automático lo toma de ahí.
+   `\\192.168.10.105\ada s.a\CARGAS DIARIAS.xlsx`, igual que "Exportar a Excel" de la app:
+   - Hoja **Viajes**: encabezado fijo, autofiltro, bordes y filas alternadas por viaje. Un viaje de un tramo va
+     en una fila; uno de varios tramos lleva una fila resumen en negrita (fecha del primer tramo, transporte,
+     chofer, "N tramos", estado del último tramo) y sus tramos agrupados debajo, contraídos (botón + a la izquierda).
+   - Hoja **HR sin viaje**: tabla de Excel.
+   El mail automático lo toma de ahí.
 
 ## Archivos
 - `CargasDiarias.bas`: la macro (se importa en un libro de Excel).
