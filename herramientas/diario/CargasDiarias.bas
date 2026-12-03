@@ -1067,7 +1067,7 @@ Private Sub HojaResumen(ByVal ws As Worksheet, ByVal viajes As Collection, ByVal
     FilaDato ws, f, "Entregas al cliente hoy", entregas
     If Not libroHR Is Nothing Then
         FilaDato ws, f, "HR recibidas hoy (planilla)", hrHoy
-        FilaDato ws, f, "Valor de las HR de hoy", valorHoy, "$ #,##0.00"
+        FilaDato ws, f, "Valor de las HR de hoy", valorHoy, "[$$-2C0A] #,##0.00"   ' pesos argentinos (2C0A = es-AR), sin depender de la PC
     End If
     FilaDato ws, f, "Pendientes por recibir en ADA", pend
     FilaDato ws, f, "En ruta (todav" & ChrW(237) & "a no vuelven a base)", ruta
@@ -1132,7 +1132,7 @@ Private Sub FilaDato(ByVal ws As Worksheet, ByRef f As Long, ByVal texto As Stri
     ws.Cells(f, 2).NumberFormat = formato
     mailKPIs = mailKPIs & "<tr><td style=""padding:3px 18px 3px 0;border-bottom:1px solid #d9dee6" & IIf(alerta, ";color:#b42318", "") & """>" & Hx(texto) & _
         "</td><td style=""padding:3px 0;border-bottom:1px solid #d9dee6;text-align:right;font-weight:bold" & IIf(alerta, ";color:#b42318", "") & """>" & _
-        Hx(Format$(valor, formato)) & "</td></tr>"
+        Hx(TextoValor(valor, formato)) & "</td></tr>"
     ws.Cells(f, 2).Font.Bold = True
     ws.Cells(f, 2).HorizontalAlignment = xlRight
     If alerta Then ws.Range(ws.Cells(f, 1), ws.Cells(f, 2)).Font.Color = RGB(180, 35, 24)
@@ -1141,6 +1141,11 @@ Private Sub FilaDato(ByVal ws As Worksheet, ByRef f As Long, ByVal texto As Stri
     End With
     f = f + 1
 End Sub
+
+' Valor como texto para el mail: los importes en pesos ($ 1.234,56); el resto con su formato.
+Private Function TextoValor(ByVal valor As Variant, ByVal formato As String) As String
+    If InStr(formato, "2C0A") > 0 Then TextoValor = "$ " & Format$(valor, "#,##0.00") Else TextoValor = Format$(valor, formato)
+End Function
 
 Private Sub Titulo(ByVal ws As Worksheet, ByRef f As Long, ByVal texto As String)
     ws.Cells(f, 1).Value = texto
