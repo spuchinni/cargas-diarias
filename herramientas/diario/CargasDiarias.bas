@@ -885,12 +885,12 @@ End Sub
 
 Private Function TextoEstado(ByVal e As String) As String
     Select Case e
-        Case "visado": TextoEstado = "Entregado"
-        Case "demora": TextoEstado = "Entregado con demora"
+        Case "visado": TextoEstado = "Entregado en ADA"
+        Case "demora": TextoEstado = "Entregado en ADA con demora"
         Case "pendiente": TextoEstado = "En viaje"
         Case "demorado": TextoEstado = "Demorado"
         Case "sinrecepcion": TextoEstado = "Sin recepci" & ChrW(243) & "n"
-        Case "entregado": TextoEstado = "Entregado"
+        Case "entregado": TextoEstado = "Entregado al cliente"
         Case "sindatos": TextoEstado = "Falta planilla HR"
         Case "noaplica": TextoEstado = "No va a ADA"
     End Select

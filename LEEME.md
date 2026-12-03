@@ -30,8 +30,9 @@ Solo los tramos cuyo destino tiene "Se visa con HR" (ADA CTES y clientes directo
 
 | Estado | Cuándo |
 |---|---|
-| ✅ Entregado | recibido en ADA en 24 hs o menos |
-| 🟠 Entregado con demora | recibido después de 24 hs |
+| ✅ Entregado en ADA | recibido en ADA en 24 hs o menos |
+| 🟠 Entregado en ADA con demora | recibido después de 24 hs |
+| 📦 Entregado al cliente | entrega directa marcada con el botón Entregado |
 | ⏳ En viaje | sin recepción, menos de 24 hs |
 | ⚠️ Demorado | sin recepción, más de 24 hs |
 | ❌ Sin recepción | sin recepción después de 7 días |

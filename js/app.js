@@ -386,7 +386,7 @@ function cerrarViaje(v) {
     const dd = dias(desdeCuando(t), f.fecha.value);
     try {
       await Datos.guardarViaje({ id: v.id, cerrado: true, recepcion: { fecha: f.fecha.value, hr: f.hr.value.trim(), por: S.yo.nombre } }, S.yo);
-      aviso(dd * 24 <= LIMITE_HS ? 'Viaje cerrado: entregado ✔' : `Viaje cerrado: entregado con demora (${dd} días).`);
+      aviso(dd * 24 <= LIMITE_HS ? 'Viaje cerrado: entregado en ADA ✔' : `Viaje cerrado: entregado en ADA con demora (${dd} días).`);
     } catch (er) { aviso('No se pudo cerrar: ' + er.message, true); }
   };
   d.showModal();

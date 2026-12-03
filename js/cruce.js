@@ -7,12 +7,12 @@ const VENTANA_FLETERO = 10;       // días hacia adelante para buscar por fleter
 const VENTANA_EMBARQUE = 30;      // por número de embarque (exacto) se busca más lejos
 
 export const ESTADOS = {
-  visado:       { txt: 'Entregado',        ico: '✅', orden: 5 },
-  demora:       { txt: 'Entregado con demora', ico: '🟠', orden: 4 },
+  visado:       { txt: 'Entregado en ADA', ico: '✅', orden: 5 },
+  demora:       { txt: 'Entregado en ADA con demora', ico: '🟠', orden: 4 },
   pendiente:    { txt: 'En viaje',          ico: '⏳', orden: 3 },
   demorado:     { txt: 'Demorado',          ico: '⚠️', orden: 1 },
   sinrecepcion: { txt: 'Sin recepción',     ico: '❌', orden: 0 },
-  entregado:    { txt: 'Entregado',          ico: '📦', orden: 5 },
+  entregado:    { txt: 'Entregado al cliente', ico: '📦', orden: 5 },
   sindatos:     { txt: 'Falta planilla HR',  ico: '❔', orden: 2 },
   noaplica:     { txt: 'No va a ADA',       ico: '➖', orden: 6 },
   sincarga:     { txt: 'No se cargó nada',  ico: '·',  orden: 7 },
