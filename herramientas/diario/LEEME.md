@@ -15,6 +15,19 @@ frena ningún programa nuevo.
    - Hoja **HR sin viaje**: tabla de Excel.
    El mail automático lo toma de ahí.
 
+   Pestañas, en orden:
+   - **Resumen** (va primera): números del día (viajes y tramos cargados, entregados en ADA, entregas al cliente,
+     HR recibidas y su valor, pendientes, en ruta) y alertas: viajes demorados o sin recepción, y HR recibidas
+     sin viaje registrado desde que se usa la app.
+   - **Viajes**: lo de arriba.
+   - **HR recibidas**: la hoja "Planilla" de la planilla del sistema, con 4 columnas más: transporte, fecha de carga,
+     tramo y estado del viaje de la app que le corresponde ("Sin viaje registrado" o "Anterior a la app" si no hay).
+   - **Detalle costclie**: el detalle de remitos de la planilla, con transporte, tramo y estado del viaje (por N° HM).
+   - **HR sin viaje**.
+
+   Las pestañas de HR salen de la planilla más nueva de la carpeta, aunque tenga más de 36 hs (en ese caso no se
+   sube a la app, solo se copia).
+
 ## Archivos
 - `CargasDiarias.bas`: la macro (se importa en un libro de Excel).
 - `ejecutar.vbs`: abre Excel sin mostrarlo, corre la macro y cierra (lo usa la tarea programada).
