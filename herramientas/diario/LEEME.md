@@ -1,6 +1,6 @@
 # Excel diario (CARGAS DIARIAS.xlsx) — macro de Excel
 
-Corre en la PC del trabajo **de lunes a viernes a las 23:00 y los sábados a las 16:05** (después de que el sistema genera la planilla de HR: 22:00 de lunes a viernes y 16:00 los sábados) (Programador de tareas de Windows), sin instalar
+Corre en la PC del trabajo **de lunes a viernes a las 23:00 y los sábados a las 16:15** (después de que el sistema genera la planilla de HR: 22:00 de lunes a viernes y 16:00 los sábados) (Programador de tareas de Windows), sin instalar
 nada ni permisos de administrador. Todo lo hace Excel (la conexión a internet también), así que el antivirus no
 frena ningún programa nuevo.
 

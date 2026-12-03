@@ -1,6 +1,6 @@
 ' Gestion de Cargas - Excel diario.
 ' Abre Excel sin mostrarlo, corre la macro EjecutarProgramado de CargasDiarias.xlsm (misma carpeta) y cierra.
-' Lo usa la tarea programada (lunes a viernes 23:00, sabados 16:05). Tambien se puede correr con doble clic para probar.
+' Lo usa la tarea programada (lunes a viernes 23:00, sabados 16:15). Tambien se puede correr con doble clic para probar.
 Option Explicit
 Dim fso, carpeta, libro, xl, wb, msg
 
