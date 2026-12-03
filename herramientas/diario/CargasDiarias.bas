@@ -40,7 +40,7 @@ End Sub
 Private Sub Correr(ByVal sinCarteles As Boolean)
     Dim hoyS As String, desde As String, token As String, subidas As Long
     Dim fleteros As Collection, lugaresCol As Collection, choferes As Collection, viajes As Collection, recs As Collection
-    Dim cruce As Object, filas As Long, libroHR As Object
+    Dim cruce As Object, filas As Long, libroHR As Object, facturas As Collection
     silencioso = sinCarteles
     On Error GoTo Fallo
     Application.ScreenUpdating = False
@@ -59,9 +59,10 @@ Private Sub Correr(ByVal sinCarteles As Boolean)
     Set viajes = UnirPorId(Consultar(token, "viajes", Filtro("ultima", "GREATER_THAN_OR_EQUAL", FsTexto(desde))), _
                            Consultar(token, "viajes", Filtro("cerrado", "EQUAL", "{""booleanValue"":false}")))
     Set recs = Consultar(token, "recepciones", Filtro("fecha", "GREATER_THAN_OR_EQUAL", FsTexto(SumarDias(desde, -5))))
+    Set facturas = Consultar(token, "facturas", "")     ' facturas de los transportes (pantalla Facturacion de la app)
 
     Set cruce = CalcularCruce(viajes, recs, fleteros, lugaresCol, hoyS)
-    filas = GuardarExcel(viajes, cruce, fleteros, lugaresCol, choferes, desde, cfg("salida"), libroHR, hoyS)
+    filas = GuardarExcel(viajes, cruce, fleteros, lugaresCol, choferes, desde, cfg("salida"), libroHR, hoyS, facturas)
 
     Escribir "OK Guardado " & cfg("salida") & " (" & filas & " tramos, " & viajes.Count & " viajes" & _
              IIf(subidas >= 0, ", HR subida: " & subidas & " recepciones", "") & ")."
@@ -688,7 +689,7 @@ End Function
 ' Hoja "HR sin viaje": tabla de Excel (ListObject). Igual que "Exportar a Excel" de la app (js/reporte.js).
 Private Function GuardarExcel(ByVal viajes As Collection, ByVal cruce As Object, ByVal fleteros As Collection, ByVal lugaresCol As Collection, _
                               ByVal choferes As Collection, ByVal desde As String, ByVal destino As String, _
-                              ByVal libroHR As Object, ByVal hoyS As String) As Long
+                              ByVal libroHR As Object, ByVal hoyS As String, ByVal facturas As Collection) As Long
     Dim nomF As Object, nomC As Object, nomL As Object, porCarga As Object, x As Variant, kv As Variant
     Dim porViaje As Object, grupos() As Collection, nG As Long, g As Collection, tmp As Collection
     Dim n As Long, i As Long, j As Long, k As Long, filas As Long, fila As Long, ini As Long
@@ -822,7 +823,7 @@ Private Function GuardarExcel(ByVal viajes As Collection, ByVal cruce As Object,
     FijarEncabezado ws
 
     ' pestanas de la planilla de HR (con su viaje de la app) y resumen del dia (va primera)
-    Set ctx = ContextoCruce(viajes, porCarga, nomF, nomL)
+    Set ctx = ContextoCruce(viajes, porCarga, nomF, nomL, facturas, libroHR)
     If Not libroHR Is Nothing Then
         HojaHRRecibidas wb, libroHR("planilla"), ctx, porCarga
         If libroHR.Exists("detalle") Then HojaDetalle wb, libroHR("detalle"), libroHR("nombreDetalle"), libroHR("recs"), ctx, porCarga
@@ -851,7 +852,8 @@ End Function
 
 ' ------------------------------------------------------------------ pestanas de HR y resumen
 ' Mapas para saber a que viaje de la app corresponde cada HR: tramos por id, recepcion -> tramo, numero -> recepcion.
-Private Function ContextoCruce(ByVal viajes As Collection, ByVal porCarga As Object, ByVal nomF As Object, ByVal nomL As Object) As Object
+Private Function ContextoCruce(ByVal viajes As Collection, ByVal porCarga As Object, ByVal nomF As Object, ByVal nomL As Object, _
+                               ByVal facturas As Collection, ByVal libroHR As Object) As Object
     Dim c As Object, tramos As Object, recA As Object, x As Variant, k As Variant, r As Variant, primera As String
     Set c = NuevoDict(): Set tramos = NuevoDict(): Set recA = NuevoDict()
     primera = "9999-99-99"
@@ -868,6 +870,20 @@ Private Function ContextoCruce(ByVal viajes As Collection, ByVal porCarga As Obj
     c("primera") = primera                  ' primer tramo cargado en la app (las HR anteriores no tienen viaje)
     c("desdeHR") = cfg("desdeHR")           ' las pestanas de HR y sus alertas van desde esta fecha
     Set c("nomF") = nomF: Set c("nomL") = nomL
+    ' facturas: HR (id de recepcion) -> factura; y el valor de cada HR segun la planilla (para la diferencia)
+    Dim fd As Object, vr As Object, fa As Variant, idH As Variant
+    Set fd = NuevoDict(): Set vr = NuevoDict()
+    For Each fa In facturas
+        For Each idH In Lista(fa, "hrs")
+            Set fd(CStr(idH)) = fa
+        Next
+    Next
+    If Not libroHR Is Nothing Then
+        For Each r In libroHR("recs")
+            If Not IsNull(r("valor")) Then vr(r("id")) = r("valor")
+        Next
+    End If
+    Set c("facturaDe") = fd: Set c("valorHR") = vr
     Set ContextoCruce = c
 End Function
 
@@ -887,6 +903,29 @@ Private Sub DatosViaje(ByRef salida() As Variant, ByVal i As Long, ByVal c0 As L
     End If
 End Sub
 
+' Factura de una HR: N (y cuantas HR cubre), neto y diferencia neto - valor de sus HR (de toda la factura).
+Private Sub DatosFactura(ByRef salida() As Variant, ByVal i As Long, ByVal c0 As Long, ByVal idRec As String, ByVal ctx As Object)
+    Dim f As Object, n As Long
+    If Not ctx("facturaDe").Exists(idRec) Then salida(i, c0) = "Pendiente": Exit Sub
+    Set f = ctx("facturaDe")(idRec)
+    n = Lista(f, "hrs").Count
+    salida(i, c0) = Txt(f, "numero") & IIf(n > 1, " (" & n & " HR)", "")
+    salida(i, c0 + 1) = Num(f, "neto")
+    salida(i, c0 + 2) = Num(f, "neto") - ValorFactura(f, ctx)
+End Sub
+
+' Valor de las HR de una factura: el de la planilla si esta; si no, el que se guardo al facturar.
+Private Function ValorFactura(ByVal f As Object, ByVal ctx As Object) As Double
+    Dim d As Variant
+    For Each d In Lista(f, "detalle")
+        If ctx("valorHR").Exists(Txt(d, "id")) Then
+            ValorFactura = ValorFactura + ctx("valorHR")(Txt(d, "id"))
+        Else
+            ValorFactura = ValorFactura + Num(d, "valor")
+        End If
+    Next
+End Function
+
 ' Pestana "HR recibidas": la hoja Planilla de la planilla del sistema + el viaje de la app de cada HR.
 Private Sub HojaHRRecibidas(ByVal wb As Workbook, ByVal datos As Variant, ByVal ctx As Object, ByVal porCarga As Object)
     Dim ws As Worksheet, salida() As Variant, f As Variant, c As Long, i As Long, nF As Long, nC As Long, cFe As Long, cEm As Long
@@ -894,16 +933,20 @@ Private Sub HojaHRRecibidas(ByVal wb As Workbook, ByVal datos As Variant, ByVal 
     nF = UBound(datos, 1): nC = UBound(datos, 2)
     cFe = Columna(datos, Array("FECHA")): cEm = Columna(datos, Array("EMBARQUE", "HM"))
     Set filas = FilasDesde(datos, cFe, ctx("desdeHR"))  ' solo las HR desde desdeHR (sin la fila TOTAL)
-    ReDim salida(1 To filas.Count + 1, 1 To nC + 4)
+    ReDim salida(1 To filas.Count + 1, 1 To nC + 7)
     For c = 1 To nC: salida(1, c) = datos(1, c): Next
     salida(1, nC + 1) = "TRANSPORTE (APP)": salida(1, nC + 2) = "FECHA CARGA": salida(1, nC + 3) = "TRAMO (APP)": salida(1, nC + 4) = "ESTADO (APP)"
+    salida(1, nC + 5) = "FACTURA": salida(1, nC + 6) = "NETO FACTURA": salida(1, nC + 7) = "DIFERENCIA (NETO - HR)"
     i = 1
     For Each f In filas
         i = i + 1
         For c = 1 To nC: salida(i, c) = datos(f, c): Next
         If cFe > 0 Then fe = AFecha(datos(f, cFe)) Else fe = ""
         If cEm > 0 Then emb = Trim$(CStr(datos(f, cEm) & "")) Else emb = ""
-        If Len(emb) > 0 Then DatosViaje salida, i, nC + 1, Replace(Norm(emb), " ", "-"), fe, ctx, porCarga, True
+        If Len(emb) > 0 Then
+            DatosViaje salida, i, nC + 1, Replace(Norm(emb), " ", "-"), fe, ctx, porCarga, True
+            DatosFactura salida, i, nC + 5, Replace(Norm(emb), " ", "-"), ctx
+        End If
     Next
     Set ws = wb.Worksheets.Add(After:=wb.Worksheets("Viajes"))      ' orden: Viajes, HR recibidas, Detalle, HR sin viaje
     ws.Name = "HR recibidas"
@@ -968,7 +1011,7 @@ Private Sub HojaComoTabla(ByVal ws As Worksheet, ByRef salida() As Variant, ByVa
             ws.Columns(c).NumberFormat = "dd/mm/yyyy"
         ElseIf InStr(h, "EMBARQUE") > 0 Or InStr(h, "REMITO") > 0 And InStr(h, "CANT") = 0 Or InStr(h, "APP") > 0 Then
             ws.Columns(c).NumberFormat = "@"
-        ElseIf InStr(h, "VALOR") > 0 Then
+        ElseIf InStr(h, "VALOR") > 0 Or InStr(h, "NETO") > 0 Or InStr(h, "DIFERENCIA") > 0 Then
             ws.Columns(c).NumberFormat = "#,##0.00"
         End If
     Next
@@ -1024,6 +1067,7 @@ Private Sub HojaResumen(ByVal ws As Worksheet, ByVal viajes As Collection, ByVal
     Dim v As Variant, t As Variant, e As String, f As Long, i As Long, r As Variant, p As Object, ult As Object
     Dim cargados As Long, tramosHoy As Long, llegaron As Long, entregas As Long, pend As Long, ruta As Long, alertas As Long
     Dim hrHoy As Long, valorHoy As Double, hayHoy As Boolean, cab As Variant, tabla() As Variant, n As Long
+    Dim pendFac As Long, valorPendFac As Double
 
     ws.Name = "Resumen"
     ws.Cells.Font.Name = "Calibri": ws.Cells.Font.Size = 11
@@ -1068,6 +1112,14 @@ Private Sub HojaResumen(ByVal ws As Worksheet, ByVal viajes As Collection, ByVal
     If Not libroHR Is Nothing Then
         FilaDato ws, f, "HR recibidas hoy (planilla)", hrHoy
         FilaDato ws, f, "Valor de las HR de hoy", valorHoy, "[$$-2C0A] #,##0.00"   ' pesos argentinos (2C0A = es-AR), sin depender de la PC
+        For Each r In libroHR("recs")
+            If r("fecha") >= ctx("desdeHR") And Not ctx("facturaDe").Exists(r("id")) Then
+                pendFac = pendFac + 1
+                If Not IsNull(r("valor")) Then valorPendFac = valorPendFac + r("valor")
+            End If
+        Next
+        FilaDato ws, f, "HR pendientes de facturaci" & ChrW(243) & "n", pendFac
+        FilaDato ws, f, "Valor HR pendiente de facturar", valorPendFac, "[$$-2C0A] #,##0.00"
     End If
     FilaDato ws, f, "Pendientes por recibir en ADA", pend
     FilaDato ws, f, "En ruta (todav" & ChrW(237) & "a no vuelven a base)", ruta

@@ -21,7 +21,9 @@ frena ningún programa nuevo.
      sin viaje registrado desde que se usa la app.
    - **Viajes**: lo de arriba.
    - **HR recibidas**: la hoja "Planilla" de la planilla del sistema, con 4 columnas más: transporte, fecha de carga,
-     tramo y estado del viaje de la app que le corresponde ("Sin viaje registrado" o "Anterior a la app" si no hay).
+     tramo y estado del viaje de la app que le corresponde ("Sin viaje registrado" o "Anterior a la app" si no hay),
+     y 3 de facturación: factura (o "Pendiente"), neto facturado y diferencia neto − valor de sus HR (de toda la factura).
+     El Resumen suma "HR pendientes de facturación" y su valor.
    - **Detalle costclie**: el detalle de remitos de la planilla, con transporte, tramo y estado del viaje (por N° HM).
    - **HR sin viaje**.
 
