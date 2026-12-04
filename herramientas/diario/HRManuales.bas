@@ -143,7 +143,7 @@ End Function
 ' ------------------------------------------------------------------ HR_manuales.xlsx
 Private Function Volcar(ByVal archivo As String, ByVal grupos As Object) As String
     Dim wb As Workbook, ws As Worksheet, ultima As Long, i As Long, fila As Long, k As Variant, g As Object
-    Dim hay As Object, nuevas As Long, completadas As Long, c As Boolean, lista As String
+    Dim hay As Object, nuevas As Long, completadas As Long, c As Boolean, lista As String, cargadas As Long, usadas As Object
     If Dir(archivo) = "" Then Err.Raise vbObjectError + 12, , "no existe " & archivo
     Application.DisplayAlerts = False
     Set wb = Workbooks.Open(archivo, 0, False)
@@ -162,6 +162,8 @@ Private Function Volcar(ByVal archivo As String, ByVal grupos As Object) As Stri
         If Len(k) > 0 And Not hay.Exists(k) Then hay.Add k, i
     Next
 
+    cargadas = ultima                       ' filas que ya estaban (para buscar parecidas)
+    Set usadas = CreateObject("Scripting.Dictionary")
     For Each k In grupos.Keys
         Set g = grupos(k)
         fila = 0
@@ -169,7 +171,10 @@ Private Function Volcar(ByVal archivo As String, ByVal grupos As Object) As Stri
             fila = hay(Clave(g("hr")))
         ElseIf hay.Exists(Clave(g("nro"))) Then
             fila = hay(Clave(g("nro")))
+        Else
+            fila = Parecida(ws, cargadas, g, usadas)   ' cargada a mano con otro numero
         End If
+        If fila > 0 Then usadas(fila) = True
         If fila > 0 Then
             ' ya estaba: solo se completan celdas vacias
             c = False
@@ -205,6 +210,34 @@ Private Function Volcar(ByVal archivo As String, ByVal grupos As Object) As Stri
     Application.DisplayAlerts = True
     Volcar = grupos.Count & " embarques RSV en el sistema; " & nuevas & " agregados" & _
              IIf(nuevas > 0, " (" & lista & ")", "") & "; " & completadas & " completados."
+End Function
+
+'Una fila ya cargada (a mano, con otro N de HR) del mismo embarque: mismo origen, mismo valor (+-1 peso),
+' fecha de carga a 10 dias o menos y la primera palabra del destino (4 letras o mas) dentro del destino del sistema.
+Private Function Parecida(ByVal ws As Worksheet, ByVal hasta As Long, ByVal g As Object, ByVal usadas As Object) As Long
+    Dim i As Long, w As String, d As Variant
+    For i = 2 To hasta
+        If Not usadas.Exists(i) Then
+            If StrComp(Trim$(ws.Cells(i, 5).Value & ""), g("origen"), vbTextCompare) = 0 And IsNumeric(ws.Cells(i, 7).Value) Then
+                If Abs(CDbl(ws.Cells(i, 7).Value) - g("valor")) <= 1 Then
+                    d = ws.Cells(i, 1).Value
+                    If IsDate(d) And Not IsEmpty(g("carga")) Then
+                        If Abs(CDate(d) - g("carga")) <= 10 Then
+                            w = PrimeraPalabra(ws.Cells(i, 6).Value & "")
+                            If Len(w) >= 4 And InStr(1, g("destino"), w, vbTextCompare) > 0 Then Parecida = i: Exit Function
+                        End If
+                    End If
+                End If
+            End If
+        End If
+    Next
+End Function
+
+Private Function PrimeraPalabra(ByVal s As String) As String
+    Dim p As Variant
+    For Each p In Split(Replace(Replace(UCase$(Trim$(s)), "-", " "), ".", " "), " ")
+        If Len(p) >= 4 Then PrimeraPalabra = p: Exit Function
+    Next
 End Function
 
 ' ------------------------------------------------------------------ auxiliares
