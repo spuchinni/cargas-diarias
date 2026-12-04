@@ -313,7 +313,7 @@ function tarjetaViaje(v) {
     </div>
     <div class="vc-ruta">${h(lugares(ult.origenes))} <span class="flecha">→</span> <b>${h(lugares(ult.destinos))}</b></div>
     <div class="vc-pie"><span class="pasos">${(v.tramos || []).map(t => `<i class="${estadoTramo(v, t).estado || ''}"></i>`).join('')}</span>
-      <small>${v.tramos.length > 1 ? `${v.tramos.length} tramos · ` : ''}${hace(ult.fecha)}</small></div>
+      <small><b>Inició ${fechaAr(v.tramos?.[0]?.fecha).slice(0, 5)}</b>${v.tramos.length > 1 ? ` · ${v.tramos.length} tramos` : ''}${v.recepcion?.fecha ? ` · recibido ${fechaAr(v.recepcion.fecha).slice(0, 5)}` : ` · ${hace(ult.fecha)}`}</small></div>
     <div class="vc-mas"><div>
       <ol class="tramos">${tramos}</ol>
       ${v.recepcion?.fecha ? `<p class="recibido">✅ Recibido en ADA el ${fechaAr(v.recepcion.fecha)}${v.recepcion.hr ? ` · HR ${h(v.recepcion.hr)}` : ''} <small>(cerrado por ${h(v.recepcion.por || '')})</small></p>` : ''}
