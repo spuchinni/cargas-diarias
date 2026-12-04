@@ -1,12 +1,17 @@
 ' Gestion de Cargas - Excel diario.
 ' Abre Excel sin mostrarlo, corre la macro EjecutarProgramado de CargasDiarias.xlsm (misma carpeta) y cierra.
+' Con el argumento hrmanuales corre ActualizarHRManualesProgramado (completa HR_manuales.xlsx desde el sistema).
 ' Lo usa la tarea programada (lunes a viernes 23:00, sabados 16:15). Tambien se puede correr con doble clic para probar.
 Option Explicit
-Dim fso, carpeta, libro, xl, wb, msg
+Dim fso, carpeta, libro, xl, wb, msg, macro
 
 Set fso = CreateObject("Scripting.FileSystemObject")
 carpeta = fso.GetParentFolderName(WScript.ScriptFullName)
 libro = carpeta & "\CargasDiarias.xlsm"
+macro = "EjecutarProgramado"
+If WScript.Arguments.Count > 0 Then
+    If LCase(WScript.Arguments(0)) = "hrmanuales" Then macro = "ActualizarHRManualesProgramado"
+End If
 
 Sub Anotar(texto)
     Dim f
@@ -31,8 +36,8 @@ If Err.Number <> 0 Then
     msg = Err.Description : Err.Clear
     Anotar "ERROR: no se pudo abrir " & libro & ": " & msg
 Else
-    xl.Run "'" & wb.Name & "'!EjecutarProgramado"
-    If Err.Number <> 0 Then msg = Err.Description : Err.Clear : Anotar "ERROR al correr la macro: " & msg
+    xl.Run "'" & wb.Name & "'!" & macro
+    If Err.Number <> 0 Then msg = Err.Description : Err.Clear : Anotar "ERROR al correr la macro " & macro & ": " & msg
     wb.Close False
 End If
 xl.Quit

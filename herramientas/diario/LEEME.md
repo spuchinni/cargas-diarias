@@ -36,8 +36,22 @@ frena ningún programa nuevo.
    sube a la app, solo se copia). Las HR (y sus alertas) van **desde el 23/11/2026** (última semana de noviembre,
    cuando se empezó a usar la app): se cambia con `desdeHR` en `config.ini`. En la app es `DESDE_HR` (js/semilla.js).
 
+## HR manuales automáticas (HRManuales.bas)
+Los embarques que se cargan **directo en el sistema** (comprobantes con tipo de pedido **RSV**: Cepas y Loginter) no salen
+en la planilla de HR, porque esa solo trae lo que entra por interface (**INT**). La macro **ActualizarHRManuales** los busca
+en la base del sistema (solo lee, con la conexión de `planilla_hr_recibidas.vbs`) y los agrega a `HR_manuales.xlsx`:
+- una fila por embarque (el N° de embarque del remito o, si no tiene, el N° de comprobante), con la fecha del comprobante, la
+  fecha de recepción, el transporte (o **SIN TRANSPORTE** si en el sistema está vacío), el origen, el destino, el valor
+  (el flete del sistema) y la cantidad de remitos;
+- lo que ya está en la planilla no se toca: solo completa celdas vacías (fecha de recepción, transporte, valor);
+- corre **lun a vie 21:45 y sáb 15:45** (antes de que se arme la planilla de HR) y deja una línea en `excel-diario.log`.
+  A mano: Alt + F8 → **ActualizarHRManuales**.
+- En `config.ini` (opcional): `rsvClientes` (códigos de cliente, por defecto `85,66` = Cepas y Fratelli Branca/Loginter)
+  y `rsvDias` (días hacia atrás, por defecto 45).
+
 ## Archivos
 - `CargasDiarias.bas`: la macro (se importa en un libro de Excel).
+- `HRManuales.bas`: completa HR_manuales.xlsx desde el sistema (se importa en el mismo libro).
 - `ejecutar.vbs`: abre Excel sin mostrarlo, corre la macro y cierra (lo usa la tarea programada).
 - `instalar.bat`: crea `config.ini` y programa la tarea con tu usuario.
 - `config.ejemplo.ini`: modelo de `config.ini` (usuario y clave del robot, carpetas, días).
