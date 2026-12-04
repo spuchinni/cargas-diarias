@@ -3,6 +3,7 @@ import { ZONAS, TIPOS, LUGARES_FIJOS, DESDE_HR } from './semilla.js';
 import { leerPlanillaHR, ESTADOS, LIMITE_HS } from './cruce.js';
 import { claveTramo, tramosPlanos, todosLugares as lugaresCon, vaABase, desdeCuando, calcularCruce, libroExcelFormato } from './reporte.js';
 import { hoy, fechaAr, sumarDias, dias, norm, id as nuevoId } from './util.js';
+import { VERSION } from './version.js';
 
 // ───────────── estado ─────────────
 const S = {
@@ -210,10 +211,37 @@ function autoCerrar() {
   }
 }
 
+// ───────────── versión nueva ─────────────
+// version.json se actualiza con cada cambio de la app. Si es distinta a la que está corriendo, aparece el aviso
+// grande "Actualizar": baja de nuevo los archivos (sin usar los guardados) y recarga.
+async function buscarVersion() {
+  if (!navigator.onLine) return;
+  try {
+    const r = await fetch('version.json', { cache: 'no-store' });
+    if (!r.ok) return;
+    const n = await r.json();
+    if (n.version && n.version !== VERSION) mostrarVersion(n);
+  } catch { /* sin conexión: se prueba más tarde */ }
+}
+function mostrarVersion(n) {
+  const b = $('#nueva');
+  if (!b.hidden) return;
+  b.hidden = false;
+  $('#actualizar').onclick = async () => {
+    $('#actualizar').disabled = true; $('#actualizar').textContent = 'Actualizando…';
+    await Promise.all((n.archivos || []).map(f => fetch(f, { cache: 'reload' }).catch(() => {})));
+    location.reload();
+  };
+}
+setInterval(buscarVersion, 3 * 60 * 1000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) buscarVersion(); });
+buscarVersion();
+
 // ───────────── menú y rutas ─────────────
 const RUTAS = {
   inicio: { txt: '🏠 Inicio', fn: pantallaInicio },
   viaje: { fn: pantallaViaje },
+  detalle: { fn: pantallaDetalle },
   viajes: { txt: '📋 Todos los viajes', fn: pantallaViajes },
   hr: { txt: '📥 HR recibidas', fn: pantallaHR, admin: true },
   facturacion: { txt: '🧾 Facturación', fn: pantallaFacturacion, ver: puedeFacturar },
@@ -304,7 +332,7 @@ function tarjetaViaje(v) {
       ${vis ? `<span class="estado mini e-${p.estado}" title="${ESTADOS[p.estado].txt}">${ESTADOS[p.estado].ico}</span>` : ''}</li>`;
   }).join('');
   const abierto = !v.cerrado && !esRobot();
-  return `<article class="vcard b-${e}" tabindex="0">
+  return `<article class="vcard b-${e}" tabindex="0" data-id="${h(v.id)}" title="Clic para ver el viaje completo">
     <div class="vc-top">
       <span class="avatar t-${v.tipo}">${h(iniciales(fletero(v.fletero)))}</span>
       <div class="vc-quien"><b>${h(fletero(v.fletero) || 'Sin transporte')}</b>
@@ -413,10 +441,65 @@ document.addEventListener('click', async e => {
   if (t) { cerrarViaje(S.viajes.find(v => v.id === t.dataset.id)); return; }
   const en = e.target.closest('.entregar');
   if (en) { const v = S.viajes.find(x => x.id === en.dataset.v); marcarEntregado(v, v?.tramos.find(x => x.id === en.dataset.t)); return; }
-  // En pantallas táctiles la tarjeta se abre tocándola.
+  // Clic (o tocar) en la tarjeta: abre el viaje completo.
   const c = e.target.closest('.vcard');
-  if (c && !e.target.closest('a, button')) c.classList.toggle('abierta');
+  if (c && !e.target.closest('a, button')) location.hash = 'detalle?id=' + encodeURIComponent(c.dataset.id);
 });
+document.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && e.target.matches?.('.vcard')) location.hash = 'detalle?id=' + encodeURIComponent(e.target.dataset.id);
+});
+
+// ───────────── viaje completo ─────────────
+function pantallaDetalle() {
+  const v = S.viajes.find(x => x.id === params().get('id'));
+  const volver = `<button class="link" id="volver">← Volver</button>`;
+  if (!v) {
+    $('#app').innerHTML = `<section class="tarjeta">${volver}<p class="vacio">No encontré ese viaje (puede ser de hace más de ${S.desde ? 'los días cargados' : 'un tiempo'}).</p></section>`;
+  } else {
+    const e = estadoViaje(v), E = EST_VIAJE[e] || {};
+    const tr = v.tramos || [], primero = tr[0] || {}, abierto = !v.cerrado && !esRobot();
+    const fx = puedeFacturar() ? facturaPorHR() : {};
+    $('#app').innerHTML = `
+    <section class="tarjeta detalle b-${e}">
+      ${volver}
+      <div class="det-cab">
+        <span class="avatar t-${v.tipo}">${h(iniciales(fletero(v.fletero)))}</span>
+        <div class="vc-quien"><h2>${h(fletero(v.fletero) || 'Sin transporte')}</h2>
+          <small>${h(TIPOS[v.tipo]?.nombre || '')}${v.chofer ? ' · Chofer: ' + h(chofer(v.chofer)) : ''}</small></div>
+        <span class="estado e-${e}">${E.ico} ${E.txt}</span>
+      </div>
+      <dl class="det-datos">
+        <div><dt>Inició</dt><dd>${fechaAr(primero.fecha)}</dd></div>
+        <div><dt>Recorrido</dt><dd>${h(lugares(primero.origenes))} → ${tr.map(t => h(lugares(t.destinos))).join(' → ')}</dd></div>
+        <div><dt>Tramos</dt><dd>${tr.length}</dd></div>
+        <div><dt>Recibido en ADA</dt><dd>${v.recepcion?.fecha ? `${fechaAr(v.recepcion.fecha)}${v.recepcion.hr ? ' · HR ' + h(v.recepcion.hr) : ''} <small>(cerrado por ${h(v.recepcion.por || '')})</small>` : (v.cerrado ? 'Sí (por la planilla de HR)' : 'Todavía no')}</dd></div>
+        <div><dt>Cargó</dt><dd>${h(v.usuario?.nombre || '')}${v.creada ? ` <small>el ${new Date(v.creada).toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' })}</small>` : ''}${v.editadoPor ? `<small class="det">Última edición: ${h(v.editadoPor)}${v.editado ? ' el ' + new Date(v.editado).toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' }) : ''}</small>` : ''}</dd></div>
+      </dl>
+      <h3>Tramos</h3>
+      <div class="tabla"><table><thead><tr><th>#</th><th>Fecha</th><th>Origen</th><th>Destino</th><th>Embarque</th><th>Observación</th><th>Estado</th>${puedeFacturar() ? '<th>Factura</th>' : ''}<th></th></tr></thead><tbody>
+        ${tr.map((t, i) => {
+          const k = claveTramo(v, t), recs = S.cruce.porCarga[k]?.recepciones || [];
+          const facts = [...new Set(recs.map(r => fx[r.id]).filter(Boolean))];
+          return `<tr>
+          <td data-t="Tramo">${i + 1}${i ? ' <small>sigue viaje</small>' : ''}</td>
+          <td data-t="Fecha">${fechaAr(t.fecha)}</td>
+          <td data-t="Origen">${h(lugares(t.origenes))}</td>
+          <td data-t="Destino"><b>${h(lugares(t.destinos))}</b></td>
+          <td data-t="Embarque">${h(t.embarque || '')}</td>
+          <td data-t="Observación" class="acl">${h(t.aclaracion || '')}</td>
+          <td data-t="Estado"><div>${celdaEstado(k)}</div></td>
+          ${puedeFacturar() ? `<td data-t="Factura">${facts.map(f => `<b>${h(f.numero)}</b> <small>${fechaAr(f.fecha)} · neto ${plata(f.neto)}</small>`).join('<br>') || (recs.some(r => r.id) ? '<span class="nota">Pendiente</span>' : '')}</td>` : ''}
+          <td class="acciones">${puedeEntregar(v, t) && !esRobot() ? botonEntregar(v, t) : ''}</td></tr>`;
+        }).join('')}</tbody></table></div>
+      <div class="vc-acciones det-acciones">
+        ${abierto ? `<a class="boton" href="#viaje?sigue=${encodeURIComponent(v.id)}">➕ Sigue viaje (agregar tramo)</a>` : ''}
+        ${esRobot() ? '' : `<a class="boton" href="#viaje?id=${encodeURIComponent(v.id)}">✏️ Editar</a>`}
+        ${abierto ? `<button class="boton cerrar" data-id="${h(v.id)}">✅ Cerrar viaje</button>` : ''}
+      </div>
+    </section>`;
+  }
+  $('#volver').onclick = () => (history.length > 1 ? history.back() : (location.hash = 'inicio'));
+}
 
 // Cerrar viaje = se recibió en ADA (visado a mano, con la fecha de recepción).
 function cerrarViaje(v) {
@@ -720,7 +803,7 @@ function pantallaViajes() {
         <td data-t="Observación" class="acl">${h(x.tramo.aclaracion)}</td>
         <td data-t="Visado">${celdaEstado(x.id)}</td>
         <td data-t="Cargó">${h(x.viaje.usuario?.nombre)}</td>
-        <td class="acciones">${esRobot() ? '' : (puedeEntregar(x.viaje, x.tramo) ? botonEntregar(x.viaje, x.tramo) + '<br>' : '') + `<a class="link" href="#viaje?id=${encodeURIComponent(x.viaje.id)}">Ver / editar</a>`}</td>
+        <td class="acciones">${esRobot() ? '' : (puedeEntregar(x.viaje, x.tramo) ? botonEntregar(x.viaje, x.tramo) + '<br>' : '') + `<a class="link" href="#detalle?id=${encodeURIComponent(x.viaje.id)}">Ver</a> · <a class="link" href="#viaje?id=${encodeURIComponent(x.viaje.id)}">Editar</a>`}</td>
       </tr>`).join('')}</tbody></table></div>` : '<p class="vacio">No hay viajes con esos filtros.</p>'}
   </section>`;
   const fF = $('#fFiltro');

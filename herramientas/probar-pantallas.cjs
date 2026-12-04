@@ -54,7 +54,7 @@ const BASE = 'http://app.local/?demo';
   await foto('3-nuevo-ada', false);
   await guardar();
   // Sigue: CEPAS + POMPEYA → ADA CTES con embarque
-  await p.click('.vcard .vc-ruta'); await p.waitForTimeout(300); await p.click('.vcard >> text=Sigue viaje'); await p.waitForSelector('#fViaje');
+  await p.hover('.vcard'); await p.click('.vcard >> text=Sigue viaje'); await p.waitForSelector('#fViaje');
   await fecha('2026-11-01');
   await recurso(`${T} [data-campo=origenes] .mas-lugar`, 'Cepas', 'bsas', false);
   await p.click(`${T} [data-campo=origenes] .otro-lugar`);
@@ -91,12 +91,18 @@ const BASE = 'http://app.local/?demo';
   console.log('Repetido:', await p.textContent('#aviso'));
   await p.goto(BASE + '#inicio'); await p.waitForSelector('.kpis');
   // Cerrar viaje (recepción en ADA a mano) del viaje en ruta de Yaya
-  await p.click('.kpi.k-ruta'); await p.click('.vcard .vc-ruta'); await p.waitForTimeout(300); await p.click('.vcard .cerrar');
+  await p.click('.kpi.k-ruta'); await p.hover('.vcard'); await p.click('.vcard .cerrar');
   await p.waitForSelector('#dlg[open]'); await p.fill('#fCerrar [name=fecha]', '2026-12-01');
   console.log('N° de HR al cerrar (sale del embarque):', await p.inputValue('#fCerrar [name=hr]'));
   await foto('6b-cerrar', false);
   await p.click('#fCerrar .primario'); await p.waitForTimeout(400);
   console.log('Cerrar:', await p.textContent('#aviso'));
+  // Clic en la tarjeta: abre el viaje completo
+  await p.goto(BASE + '#inicio'); await p.waitForSelector('.kpis'); await p.click('.kpi.k-visados'); await p.waitForTimeout(200);
+  await p.click('.vcard .vc-ruta'); await p.waitForSelector('.detalle');
+  console.log('Viaje completo:', (await p.textContent('.det-datos')).replace(/\s+/g, ' ').trim());
+  await foto('6f-detalle', false);
+  await p.click('#volver'); await p.waitForSelector('.kpis');
   // Entrega directa a cliente: Zacarías carga en Branca y va directo a JOTA BE - POSADAS
   await nuevo(); await p.click('label:has([value=tercero])');
   await escribir('[name=fletero]', 'zacarias marcelo');
@@ -111,13 +117,13 @@ const BASE = 'http://app.local/?demo';
   await p.click('#fEntrega .primario'); await p.waitForTimeout(400);
   console.log('Entregado:', await p.textContent('#aviso'), '|', (await p.textContent('tbody tr:first-child td[data-t=Visado]')).replace(/\s+/g, ' '));
   // Editar el viaje no borra la entrega, y la fecha de entrega se puede cambiar
-  await p.click('tbody tr:first-child >> text=Ver / editar'); await p.waitForSelector('#fViaje');
+  await p.click('tbody tr:first-child >> text=Editar'); await p.waitForSelector('#fViaje');
   console.log('Fecha de entrega en el formulario:', await p.inputValue(`${T} [name=entrega]`));
   await foto('6e-editar-entregado', false);
   await p.fill(`${T} [name=aclaracion]`, 'cambio de prueba'); await p.click('#fViaje .primario'); await p.waitForSelector('.kpis');
   await p.goto(BASE + '#viajes'); await p.waitForSelector('tbody');
   console.log('Después de editar:', (await p.textContent('tbody tr:first-child td[data-t=Visado]')).replace(/\s+/g, ' '));
-  await p.click('tbody tr:first-child >> text=Ver / editar'); await p.waitForSelector('#fViaje');
+  await p.click('tbody tr:first-child >> text=Editar'); await p.waitForSelector('#fViaje');
   await p.fill(`${T} [name=entrega]`, '2026-12-01'); await p.click('#fViaje .primario'); await p.waitForSelector('.kpis');
   await p.goto(BASE + '#viajes'); await p.waitForSelector('tbody');
   console.log('Fecha cambiada:', (await p.textContent('tbody tr:first-child td[data-t=Visado]')).replace(/\s+/g, ' '));
@@ -133,8 +139,8 @@ const BASE = 'http://app.local/?demo';
   await p.goto(BASE + '#inicio'); await p.waitForSelector('.kpis'); await p.waitForTimeout(300);
   console.log('KPIs:', (await p.$$eval('.kpi', l => l.map(x => x.innerText.replace(/\s+/g, ' ')))).join(' | '));
   await foto('5-inicio', false);
-  await p.click('.kpi.k-faltan'); await p.click('.vcard >> nth=0'); await p.waitForTimeout(400); await foto('6-inicio-hover', false);
-  await p.click('.kpi.k-visados'); await p.waitForTimeout(200); await p.click('.vcard .vc-ruta'); await p.waitForTimeout(300); await p.waitForTimeout(400); await foto('7-visados', false);
+  await p.click('.kpi.k-faltan'); await p.hover('.vcard >> nth=0'); await p.waitForTimeout(400); await foto('6-inicio-hover', false);
+  await p.click('.kpi.k-visados'); await p.waitForTimeout(200); await p.hover('.vcard'); await p.waitForTimeout(400); await foto('7-visados', false);
   await p.goto(BASE + '#viajes'); await p.fill('[name=desde]', '2026-10-01'); await p.waitForTimeout(300);
   console.log('Estados:', (await p.textContent('.estados')).replace(/\s+/g, ' '));
   const [dl] = await Promise.all([p.waitForEvent('download'), p.click('#excel')]);
@@ -160,7 +166,9 @@ const BASE = 'http://app.local/?demo';
 
   await p.setViewportSize({ width: 390, height: 844 });
   await p.goto(BASE + '#inicio'); await p.waitForSelector('.kpis'); await p.click('.kpi.k-visados');
-  await p.click('.vcard >> nth=0'); await p.waitForTimeout(400); await foto('9-cel-inicio');
+  await foto('9-cel-inicio');
+  await p.click('.vcard >> nth=0'); await p.waitForSelector('.detalle'); await foto('9b-cel-detalle');
+  await p.goto(BASE + '#inicio'); await p.waitForSelector('.kpis');
   await nuevo(); await foto('10-cel-nuevo');
   // Enter pasa al campo siguiente
   await p.focus('[name=fletero]');

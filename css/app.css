@@ -241,15 +241,28 @@ details[open] > summary { margin-bottom: 8px; }
 .vc-mas > div { overflow: hidden; }
 .vc-mas .tramos { margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--borde); }
 .vc-acciones { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
-/* Los tramos y botones se abren con un clic (o tocando) la tarjeta, y se cierran con otro clic. */
+/* Al pasar el puntero se ven los tramos; con un clic se abre el viaje completo (#detalle). */
 .vcard { cursor: pointer; }
-.vcard.abierta .vc-mas, .vcard:has(:focus-visible) .vc-mas { grid-template-rows: 1fr; }
-.vcard.abierta { box-shadow: 0 12px 28px rgba(20,40,80,.16); }
-.vc-pie small::after { content: ' ▾'; color: var(--suave); }
-.vcard.abierta .vc-pie small::after { content: ' ▴'; }
+.vcard:focus-within .vc-mas { grid-template-rows: 1fr; }
+.vcard:focus-within { box-shadow: 0 12px 28px rgba(20,40,80,.16); }
 @media (hover: hover) {
-  .vcard:hover { transform: translateY(-3px); box-shadow: 0 14px 30px rgba(20,40,80,.18); }
+  .vcard:hover { transform: translateY(-4px) scale(1.01); box-shadow: 0 14px 30px rgba(20,40,80,.18); }
+  .vcard:hover .vc-mas { grid-template-rows: 1fr; }
 }
+/* Viaje completo */
+.detalle { border-left: 6px solid var(--borde); }
+.detalle.b-pendiente, .detalle.b-enruta { border-left-color: var(--marca); }
+.detalle.b-demorado, .detalle.b-demora { border-left-color: var(--nar); }
+.detalle.b-sinrecepcion { border-left-color: var(--mal); }
+.detalle.b-visado { border-left-color: var(--ok); }
+.det-cab { display: flex; align-items: center; gap: 12px; margin: 10px 0 14px; }
+.det-cab h2 { margin: 0; }
+.det-datos { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px 18px; margin: 0 0 16px; }
+.det-datos dt { color: var(--suave); font-size: .8rem; }
+.det-datos dd { margin: 2px 0 0; font-weight: 600; }
+.det-datos dd small { font-weight: 400; }
+.detalle h3 { margin: 6px 0 8px; }
+.det-acciones { margin-top: 16px; }
 .estado.mini { padding: 1px 5px; }
 .vacio-grande { text-align: center; padding: 40px 16px; background: var(--tarjeta); border: 1px dashed var(--borde); border-radius: 14px; color: var(--suave); }
 .vacio-grande span { font-size: 2.4rem; }
@@ -315,3 +328,11 @@ tr.sinviaje td { background: var(--mal2); }
 .ok-dif { color: var(--ok); }
 .fila3.fac { grid-template-columns: 1fr 1fr 1fr; }
 @media (max-width: 760px) { .fila3.fac { grid-template-columns: 1fr; } }
+
+/* Aviso de versión nueva (grande, abajo, siempre visible) */
+#nueva { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 50; width: min(640px, calc(100% - 24px));
+  display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; padding: 16px 18px;
+  background: var(--marca); color: #fff; border-radius: 14px; box-shadow: 0 14px 36px rgba(20,40,80,.35); font-size: 1.05rem; }
+#nueva[hidden] { display: none; }
+#nueva .primario { background: #fff; color: var(--marca); font-weight: 800; padding: 12px 20px; margin: 0; width: auto; }
+@media (max-width: 600px) { #nueva .primario { width: 100%; } }
