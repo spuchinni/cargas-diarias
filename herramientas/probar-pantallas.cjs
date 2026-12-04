@@ -84,6 +84,7 @@ const BASE = 'http://app.local/?demo';
   await nuevo(); await recurso('#nuevoFletero', 'Yaya'); await fecha('2026-11-30');
   await recurso(`${T} [data-campo=origenes] .mas-lugar`, 'Chodorge', 'mis', false);
   await escribir(`${T} [data-campo=destinos] .combo`, 'BUENOS AIRES');
+  await p.fill(`${T} [name=embarque]`, '7075');
   await guardar();
   // Repetido: avisa que ya existe
   await nuevo(); await recurso('#nuevoFletero', 'YAYA');
@@ -91,7 +92,8 @@ const BASE = 'http://app.local/?demo';
   await p.goto(BASE + '#inicio'); await p.waitForSelector('.kpis');
   // Cerrar viaje (recepción en ADA a mano) del viaje en ruta de Yaya
   await p.click('.kpi.k-ruta'); await p.hover('.vcard'); await p.click('.vcard .cerrar');
-  await p.waitForSelector('#dlg[open]'); await p.fill('#fCerrar [name=fecha]', '2026-12-01'); await p.fill('#fCerrar [name=hr]', '9999');
+  await p.waitForSelector('#dlg[open]'); await p.fill('#fCerrar [name=fecha]', '2026-12-01');
+  console.log('N° de HR al cerrar (sale del embarque):', await p.inputValue('#fCerrar [name=hr]'));
   await foto('6b-cerrar', false);
   await p.click('#fCerrar .primario'); await p.waitForTimeout(400);
   console.log('Cerrar:', await p.textContent('#aviso'));

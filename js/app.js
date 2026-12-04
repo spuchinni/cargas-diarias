@@ -422,6 +422,8 @@ document.addEventListener('click', async e => {
 function cerrarViaje(v) {
   if (!v) return;
   const t = v.tramos.at(-1);
+  // El N° de HR sale del embarque ya cargado (el del último tramo que lo tenga); se puede cambiar.
+  const emb = [...v.tramos].reverse().find(x => x.embarque)?.embarque || '';
   const d = $('#dlg');
   d.innerHTML = `<form method="dialog" id="fCerrar">
     <h2>✅ Cerrar viaje</h2>
@@ -430,7 +432,7 @@ function cerrarViaje(v) {
       Visado si llega en ${LIMITE_HS} hs desde ${t.entrega?.fecha ? 'la entrega' : 'la carga'}.</p>
     <div class="fila2">
       <label>Fecha de recepción en ADA <input type="date" name="fecha" value="${hoy()}" min="${t.fecha}" max="${hoy()}" required></label>
-      <label>N° de HR <small>(si lo tienes)</small><input name="hr" placeholder="ej. 5530"></label>
+      <label>N° de HR / embarque <small>${emb ? '(del viaje)' : '(si lo tienes)'}</small><input name="hr" value="${h(emb)}" placeholder="ej. 5530"></label>
     </div>
     <div class="botones"><button class="primario" value="ok">Sí, cerrar viaje</button><button class="boton" value="no" formnovalidate>Cancelar</button></div>
   </form>`;
