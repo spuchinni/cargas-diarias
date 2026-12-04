@@ -472,8 +472,7 @@ function pantallaDetalle() {
         <div><dt>Inició</dt><dd>${fechaAr(primero.fecha)}</dd></div>
         <div><dt>Recorrido</dt><dd>${h(lugares(primero.origenes))} → ${tr.map(t => h(lugares(t.destinos))).join(' → ')}</dd></div>
         <div><dt>Tramos</dt><dd>${tr.length}</dd></div>
-        <div><dt>Recibido en ADA</dt><dd>${v.recepcion?.fecha ? `${fechaAr(v.recepcion.fecha)}${v.recepcion.hr ? ' · HR ' + h(v.recepcion.hr) : ''} <small>(cerrado por ${h(v.recepcion.por || '')})</small>` : (v.cerrado ? 'Sí (por la planilla de HR)' : 'Todavía no')}</dd></div>
-        <div><dt>Cargó</dt><dd>${h(v.usuario?.nombre || '')}${v.creada ? ` <small>el ${new Date(v.creada).toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' })}</small>` : ''}${v.editadoPor ? `<small class="det">Última edición: ${h(v.editadoPor)}${v.editado ? ' el ' + new Date(v.editado).toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' }) : ''}</small>` : ''}</dd></div>
+        <div><dt>Recibido en ADA</dt><dd>${v.recepcion?.fecha ? `${fechaAr(v.recepcion.fecha)}${v.recepcion.hr ? ' · HR ' + h(v.recepcion.hr) : ''}` : (v.cerrado ? 'Sí (por la planilla de HR)' : 'Todavía no')}</dd></div>
       </dl>
       <h3>Tramos</h3>
       <div class="tabla"><table><thead><tr><th>#</th><th>Fecha</th><th>Origen</th><th>Destino</th><th>Embarque</th><th>Observación</th><th>Estado</th>${puedeFacturar() ? '<th>Factura</th>' : ''}<th></th></tr></thead><tbody>
@@ -487,7 +486,7 @@ function pantallaDetalle() {
           <td data-t="Destino"><b>${h(lugares(t.destinos))}</b></td>
           <td data-t="Embarque">${h(t.embarque || '')}</td>
           <td data-t="Observación" class="acl">${h(t.aclaracion || '')}</td>
-          <td data-t="Estado"><div>${celdaEstado(k)}</div></td>
+          <td data-t="Estado"><div>${celdaEstado(k, true)}</div></td>
           ${puedeFacturar() ? `<td data-t="Factura">${facts.map(f => `<b>${h(f.numero)}</b> <small>${fechaAr(f.fecha)} · neto ${plata(f.neto)}</small>`).join('<br>') || (recs.some(r => r.id) ? '<span class="nota">Pendiente</span>' : '')}</td>` : ''}
           <td class="acciones">${puedeEntregar(v, t) && !esRobot() ? botonEntregar(v, t) : ''}</td></tr>`;
         }).join('')}</tbody></table></div>
@@ -753,7 +752,7 @@ function filtrar() {
   ).sort((a, b) => b.fecha.localeCompare(a.fecha) || (b.creada || 0) - (a.creada || 0));
 }
 
-function celdaEstado(id) {
+function celdaEstado(id, sinQuien) {
   const p = S.cruce.porCarga[id] || {};
   const e = ESTADOS[p.estado] || { ico: '', txt: '' };
   let det = '';
@@ -761,11 +760,11 @@ function celdaEstado(id) {
     det = p.recepciones.map(r => `HR ${h(r.embarque)} · ${fechaAr(r.fecha)}`).join('<br>') +
       (p.dias > 0 ? ` · ${p.dias} día${p.dias > 1 ? 's' : ''}` : '') +
       (p.via === 'fletero' ? ' <span class="nota" title="Cruzado por transporte y fecha (sin N° de embarque)">≈</span>' : '') +
-      (p.via === 'manual' ? `<br><span class="nota">Cerrado a mano${p.por ? ' por ' + h(p.por) : ''}</span>` : '') +
+      (p.via === 'manual' ? `<br><span class="nota">Cerrado a mano${p.por && !sinQuien ? ' por ' + h(p.por) : ''}</span>` : '') +
       (p.otroFletero ? '<br><span class="alerta">La HR dice otro transporte</span>' : '');
   } else if (['demorado', 'sinrecepcion'].includes(p.estado)) det = `${p.dias} días sin recepción`;
   if (p.entrega) det = `El ${fechaAr(p.entrega.fecha)}${p.dias > 0 ? ` · ${p.dias} día${p.dias > 1 ? 's' : ''}` : ''}` +
-    (p.entrega.nota ? `<br>${h(p.entrega.nota)}` : '') + (p.entrega.por ? `<br><span class="nota">por ${h(p.entrega.por)}</span>` : '');
+    (p.entrega.nota ? `<br>${h(p.entrega.nota)}` : '') + (p.entrega.por && !sinQuien ? `<br><span class="nota">por ${h(p.entrega.por)}</span>` : '');
   return `<span class="estado e-${p.estado}">${e.ico} ${e.txt}</span>${det ? `<small class="det">${det}</small>` : ''}`;
 }
 
