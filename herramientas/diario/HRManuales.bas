@@ -10,7 +10,7 @@ Attribute VB_Name = "HRManuales"
 '    Nunca borra ni cambia lo que se cargo a mano.
 '  - La corre la tarea programada antes de que se arme la planilla de HR (lun a vie 21:45, sab 15:45):
 '    ejecutar.vbs hrmanuales. A mano: Alt+F8 -> ActualizarHRManuales.
-'  config.ini (opcional): carpetaHR, rsvClientes (codigos de cliente, por defecto 85,66), rsvDias (45).
+'  config.ini (opcional): carpetaHR, rsvClientes (codigos de cliente, por defecto 85,66), rsvDias (45), desdeHR.
 ' ============================================================================================
 Option Explicit
 
@@ -61,7 +61,7 @@ Private Function EmbarquesRSV(ByVal con As String) As Object
           "LTRIM(RTRIM(ISNULL(CBT_NOMDES,''))) AS des, LTRIM(RTRIM(ISNULL(CBT_LOCDES,''))) AS loc, ISNULL(CBT_FLETE,0) AS flete, " & _
           "LTRIM(RTRIM(ISNULL(CBT_DESCR2,''))) AS emb, LTRIM(RTRIM(ISNULL(CBT_ADIC1,''))) AS tte " & _
           "FROM COMPROB WHERE Cbt_TIPPED = 'RSV' AND CBT_NROCLI IN (" & conf("rsvClientes") & ") " & _
-          "AND CBT_FECCBT >= '" & Format$(Date - CLng(conf("rsvDias")), "yyyymmdd") & "' ORDER BY CBT_FECCBT, CBT_NROCBT"
+          "AND CBT_FECCBT >= '" & Format$(Desde(), "yyyymmdd") & "' ORDER BY CBT_FECCBT, CBT_NROCBT"
     Set cn = CreateObject("ADODB.Connection")
     cn.ConnectionTimeout = 30
     cn.CommandTimeout = 180
@@ -107,10 +107,25 @@ Private Function EmbarquesRSV(ByVal con As String) As Object
     cn.Close
 End Function
 
-' N de embarque: el que esta en el remito (CBT_DESCR2); si no tiene uno valido, el N de comprobante.
+' Desde cuando se buscan: los ultimos rsvDias dias, pero nunca antes de desdeHR (cuando se empezo a usar la app).
+Private Function Desde() As Date
+    Dim d As Date, p() As String
+    d = Date - CLng(conf("rsvDias"))
+    p = Split(conf("desdeHR"), "-")
+    If UBound(p) = 2 Then
+        If IsNumeric(p(0)) And IsNumeric(p(1)) And IsNumeric(p(2)) Then
+            If DateSerial(CInt(p(0)), CInt(p(1)), CInt(p(2))) > d Then d = DateSerial(CInt(p(0)), CInt(p(1)), CInt(p(2)))
+        End If
+    End If
+    Desde = d
+End Function
+
+' N de embarque: el campo Embarque/Planilla/Hoja del remito (CBT_DESCR2); si no tiene uno valido, el N de comprobante.
 Private Function Embarque(ByVal emb As String, ByVal nro As String) As String
     Dim d As String
     d = Digitos(emb)
+    ' Formato del sistema: Embarque/Planilla/Hoja en un solo campo, 10 digitos cada uno ("0000005097000..." -> 5097)
+    If Len(emb) > 15 And d = emb Then emb = Left$(emb, 10): d = emb
     If Len(emb) > 0 And Len(emb) <= 15 And Len(d) > 0 Then
         If Val(d) > 0 Then
             If d = emb Then Embarque = Clave(d) Else Embarque = emb
@@ -283,6 +298,7 @@ Private Sub LeerConf()
     conf("carpetaHR") = CARPETA_DEF
     conf("rsvClientes") = "85,66"          ' 85 = Cepas, 66 = Fratelli Branca (Loginter)
     conf("rsvDias") = "45"
+    conf("desdeHR") = "2026-11-23"         ' igual que el Excel diario y la app
     f = ThisWorkbook.Path & "\config.ini"
     If Dir(f) <> "" Then
         Set st = CreateObject("ADODB.Stream")

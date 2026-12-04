@@ -47,7 +47,7 @@ en la base del sistema (solo lee, con la conexión de `planilla_hr_recibidas.vbs
 - corre **lun a vie 21:45 y sáb 15:45** (antes de que se arme la planilla de HR) y deja una línea en `excel-diario.log`.
   A mano: Alt + F8 → **ActualizarHRManuales**.
 - En `config.ini` (opcional): `rsvClientes` (códigos de cliente, por defecto `85,66` = Cepas y Fratelli Branca/Loginter)
-  y `rsvDias` (días hacia atrás, por defecto 45).
+  y `rsvDias` (días hacia atrás, por defecto 45; nunca antes de `desdeHR`, 23/11/2026).
 
 ## Archivos
 - `CargasDiarias.bas`: la macro (se importa en un libro de Excel).
