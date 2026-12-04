@@ -62,12 +62,14 @@ export function cruzar(cargas, recepciones, cat, hoyStr) {
     p.recepciones.push(r);
   };
 
-  const aCruzar = [];
+  const aCruzar = [], fuera = [];
   for (const c of cargas) {
     if (c.sinCarga) { porCarga[c.id] = { estado: 'sincarga', recepciones: [] }; continue; }
     const ds = c.destinos || [];
     if (ds.length && ds.every(d => destCruza[d] === false)) {
-      porCarga[c.id] = { estado: 'noaplica', recepciones: [] }; continue;
+      porCarga[c.id] = { estado: 'noaplica', recepciones: [] };
+      if (c.embarque) fuera.push({ ...c, _nums: numerosEmbarque(c.embarque) });
+      continue;
     }
     aCruzar.push({ ...c, _nums: numerosEmbarque(c.embarque) });
   }
@@ -98,6 +100,19 @@ export function cruzar(cargas, recepciones, cat, hoyStr) {
     if (mejor) asignar(c, mejor, 'fletero');
   }
 
+  // 3) Tramos que no van a ADA (p. ej. directos de reparto a Bs As) pero tienen HR en el sistema:
+  //    se cruzan solo por N° de embarque, para que la HR no quede "sin viaje". El estado sigue siendo "No va a ADA".
+  for (const c of fuera) {
+    for (const r of recs) {
+      if (usadas.has(r.id)) continue;
+      const d = dias(c.fecha, r.fecha);
+      if (d < -1 || d > VENTANA_EMBARQUE) continue;
+      if (r._nums.some(n => c._nums.includes(n))) {
+        usadas.add(r.id);
+        const p = porCarga[c.id]; p.recepciones.push(r); p.via = 'embarque';
+      }
+    }
+  }
   // Estados
   for (const c of aCruzar) {
     const p = porCarga[c.id];

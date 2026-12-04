@@ -467,6 +467,7 @@ Private Function CalcularCruce(ByVal viajes As Collection, ByVal recsIn As Colle
     Dim cargas As Collection, aCruzar() As Object, nA As Long, c As Variant, ds As Collection, todoNo As Boolean, dd As Variant
     Dim i As Long, j As Long, tmp As Object, d As Long, md As Long, mejor As Object, ok As Boolean, p As Object
     Dim res As Object, sob As New Collection, v As Variant, t As Object, rec As Object, e As Object
+    Dim fuera As New Collection
 
     Set destCruza = NuevoDict()
     For Each l In TodosLugares(lugaresCol)
@@ -501,6 +502,10 @@ Private Function CalcularCruce(ByVal viajes As Collection, ByVal recsIn As Colle
         If todoNo Then
             Set p = NuevoDict(): p("estado") = "noaplica": Set p("recepciones") = New Collection
             Set porCarga(c("id")) = p
+            If Len(Txt(c, "embarque")) > 0 Then
+                Set c("_nums") = NumerosEmbarque(c("embarque"))
+                fuera.Add c
+            End If
         Else
             Set c("_nums") = NumerosEmbarque(c("embarque"))
             nA = nA + 1: Set aCruzar(nA) = c
@@ -547,6 +552,23 @@ Private Function CalcularCruce(ByVal viajes As Collection, ByVal recsIn As Colle
             Next
             If Not mejor Is Nothing Then Asignar porCarga, usadas, c, mejor, "fletero"
         End If
+    Next
+    ' 3) tramos que no van a ADA (directos de reparto a Bs As) con HR en el sistema: solo por N de embarque,
+    '    para que la HR no quede "sin viaje" (el estado sigue "No va a ADA")
+    For Each c In fuera
+        For Each r In recs
+            If Not usadas.Exists(r("id")) Then
+                d = Dias(c("fecha"), r("fecha"))
+                If d >= -1 And d <= VENTANA_EMBARQUE Then
+                    If Interseca(r("_nums"), c("_nums")) Then
+                        usadas(r("id")) = True
+                        Set p = porCarga(c("id"))
+                        p("recepciones").Add r
+                        p("via") = "embarque"
+                    End If
+                End If
+            End If
+        Next
     Next
     ' estados
     For i = 1 To nA
