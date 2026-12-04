@@ -54,7 +54,7 @@ const BASE = 'http://app.local/?demo';
   await foto('3-nuevo-ada', false);
   await guardar();
   // Sigue: CEPAS + POMPEYA → ADA CTES con embarque
-  await p.hover('.vcard'); await p.click('.vcard >> text=Sigue viaje'); await p.waitForSelector('#fViaje');
+  await p.click('.vcard .vc-ruta'); await p.waitForTimeout(300); await p.click('.vcard >> text=Sigue viaje'); await p.waitForSelector('#fViaje');
   await fecha('2026-11-01');
   await recurso(`${T} [data-campo=origenes] .mas-lugar`, 'Cepas', 'bsas', false);
   await p.click(`${T} [data-campo=origenes] .otro-lugar`);
@@ -91,7 +91,7 @@ const BASE = 'http://app.local/?demo';
   console.log('Repetido:', await p.textContent('#aviso'));
   await p.goto(BASE + '#inicio'); await p.waitForSelector('.kpis');
   // Cerrar viaje (recepción en ADA a mano) del viaje en ruta de Yaya
-  await p.click('.kpi.k-ruta'); await p.hover('.vcard'); await p.click('.vcard .cerrar');
+  await p.click('.kpi.k-ruta'); await p.click('.vcard .vc-ruta'); await p.waitForTimeout(300); await p.click('.vcard .cerrar');
   await p.waitForSelector('#dlg[open]'); await p.fill('#fCerrar [name=fecha]', '2026-12-01');
   console.log('N° de HR al cerrar (sale del embarque):', await p.inputValue('#fCerrar [name=hr]'));
   await foto('6b-cerrar', false);
@@ -133,8 +133,8 @@ const BASE = 'http://app.local/?demo';
   await p.goto(BASE + '#inicio'); await p.waitForSelector('.kpis'); await p.waitForTimeout(300);
   console.log('KPIs:', (await p.$$eval('.kpi', l => l.map(x => x.innerText.replace(/\s+/g, ' ')))).join(' | '));
   await foto('5-inicio', false);
-  await p.click('.kpi.k-faltan'); await p.hover('.vcard >> nth=0'); await p.waitForTimeout(400); await foto('6-inicio-hover', false);
-  await p.click('.kpi.k-visados'); await p.waitForTimeout(200); await p.hover('.vcard'); await p.waitForTimeout(400); await foto('7-visados', false);
+  await p.click('.kpi.k-faltan'); await p.click('.vcard >> nth=0'); await p.waitForTimeout(400); await foto('6-inicio-hover', false);
+  await p.click('.kpi.k-visados'); await p.waitForTimeout(200); await p.click('.vcard .vc-ruta'); await p.waitForTimeout(300); await p.waitForTimeout(400); await foto('7-visados', false);
   await p.goto(BASE + '#viajes'); await p.fill('[name=desde]', '2026-10-01'); await p.waitForTimeout(300);
   console.log('Estados:', (await p.textContent('.estados')).replace(/\s+/g, ' '));
   const [dl] = await Promise.all([p.waitForEvent('download'), p.click('#excel')]);

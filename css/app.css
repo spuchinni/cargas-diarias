@@ -241,11 +241,14 @@ details[open] > summary { margin-bottom: 8px; }
 .vc-mas > div { overflow: hidden; }
 .vc-mas .tramos { margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--borde); }
 .vc-acciones { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
-.vcard.abierta .vc-mas, .vcard:focus-within .vc-mas { grid-template-rows: 1fr; }
-.vcard.abierta, .vcard:focus-within { box-shadow: 0 12px 28px rgba(20,40,80,.16); }
+/* Los tramos y botones se abren con un clic (o tocando) la tarjeta, y se cierran con otro clic. */
+.vcard { cursor: pointer; }
+.vcard.abierta .vc-mas, .vcard:has(:focus-visible) .vc-mas { grid-template-rows: 1fr; }
+.vcard.abierta { box-shadow: 0 12px 28px rgba(20,40,80,.16); }
+.vc-pie small::after { content: ' ▾'; color: var(--suave); }
+.vcard.abierta .vc-pie small::after { content: ' ▴'; }
 @media (hover: hover) {
-  .vcard:hover { transform: translateY(-4px) scale(1.01); box-shadow: 0 14px 30px rgba(20,40,80,.18); }
-  .vcard:hover .vc-mas { grid-template-rows: 1fr; }
+  .vcard:hover { transform: translateY(-3px); box-shadow: 0 14px 30px rgba(20,40,80,.18); }
 }
 .estado.mini { padding: 1px 5px; }
 .vacio-grande { text-align: center; padding: 40px 16px; background: var(--tarjeta); border: 1px dashed var(--borde); border-radius: 14px; color: var(--suave); }
