@@ -39,7 +39,28 @@ const plata = n => n == null ? '' : '$ ' + Math.round(n).toLocaleString('es-AR')
 const ico = d => `<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 const ICO = { mas: ico('<path d="M12 5v14M5 12h14"/>'), lapiz: ico('<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>'), ok: ico('<path d="M20 6 9 17l-5-5"/>'),
   ojo: ico('<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>'),
-  tacho: ico('<path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M6 6l1 14h10l1-14"/>') };
+  tacho: ico('<path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M6 6l1 14h10l1-14"/>'),
+  camion: ico('<path d="M2 5h12v11H2z"/><path d="M14 9h4l4 4v3h-8"/><circle cx="6.5" cy="17.5" r="2"/><circle cx="17.5" cy="17.5" r="2"/>'),
+  caja: ico('<path d="M21 8 12 3 3 8v8l9 5 9-5Z"/><path d="m3 8 9 5 9-5"/><path d="M12 13v8"/>'),
+  casa: ico('<path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/>'),
+  lista: ico('<path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6h.01M4 12h.01M4 18h.01"/>'),
+  bandeja: ico('<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5h13L22 12v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-6Z"/>'),
+  recibo: ico('<path d="M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2Z"/><path d="M9 8h6M9 12h6"/>'),
+  grafico: ico('<path d="M3 3v18h18"/><path d="M8 17v-5M13 17V8M18 17V5"/>'),
+  ajustes: ico('<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>'),
+  reloj: ico('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'),
+  ruta: ico('<path d="M4 20 9 4M20 20 15 4"/><path d="M12 5v2M12 11v2M12 17v2"/>'),
+  calendario: ico('<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>'),
+  okc: ico('<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>'),
+  etiqueta: ico('<path d="M3 12V4h8l10 10-8 8Z"/><circle cx="7.5" cy="8.5" r="1.3"/>'),
+  alerta: ico('<path d="M12 3 2 20h20Z"/><path d="M12 10v4M12 17h.01"/>'),
+  enlace: ico('<path d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1"/><path d="M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1"/>'),
+  pin: ico('<path d="M12 21s7-6.2 7-12a7 7 0 0 0-14 0c0 5.8 7 12 7 12Z"/><circle cx="12" cy="9" r="2.5"/>'),
+  volante: ico('<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2"/><path d="M3.5 10H10M14 10h6.5M12 14v7"/>'),
+  usuario: ico('<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>'),
+  llave: ico('<circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M16 7l3 3M18 5l2 2"/>'),
+  salir: ico('<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/>'),
+  descarga: ico('<path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 20h16"/>') };
 const ayer = () => sumarDias(hoy(), -1);
 const hace = f => { const d = dias(f, hoy()); return d <= 0 ? 'hoy' : d === 1 ? 'ayer' : `hace ${d} días`; };
 const iniciales = s => (s || '?').split(/\s+/).filter(Boolean).slice(0, 2).map(p => p[0]).join('');
@@ -81,7 +102,7 @@ function agregarRecurso(tipo, extra = {}) {
     const lista = tipo === 'fleteros' ? S.fleteros : tipo === 'choferes' ? S.choferes.filter(c => c.fletero === extra.fletero) : todosLugares();
     const escrito = (extra.nombre || '').trim().toUpperCase().replace(/\s+/g, ' ');
     d.innerHTML = `<form method="dialog" id="fRec">
-      <h2>${escrito ? `“${h(escrito)}” no existe. ¿Lo guardo como ${QUE[tipo]} nuevo?` : `➕ Agregar ${QUE[tipo]}`}</h2>
+      <h2>${escrito ? `“${h(escrito)}” no existe. ¿Lo guardo como ${QUE[tipo]} nuevo?` : `${ICO.mas} Agregar ${QUE[tipo]}`}</h2>
       <p class="advertencia">⚠️ Estás por agregar <b>un recurso nuevo</b> a la base${tipo === 'choferes' ? ` (chofer de <b>${h(fletero(extra.fletero))}</b>)` : ''}.
         Fíjate que no exista ya con otro nombre: queda para todos.</p>
       <label>${tipo === 'choferes' ? 'Nombre y apellido' : 'Nombre'} <input name="nombre" required autocomplete="off" list="dlgLista" value="${h(escrito)}"></label>
@@ -171,13 +192,13 @@ function recalcular() {
 // Tramo que va directo a un cliente y todavía no se marcó como entregado.
 const esDirecto = t => (t.destinos || []).some(d => lugar(d)?.zona === 'cli');
 const puedeEntregar = (v, t) => esDirecto(t) && !t.entrega?.fecha && !['visado', 'demora'].includes(estadoTramo(v, t).estado);
-const botonEntregar = (v, t) => `<button type="button" class="boton chico entregar" data-v="${h(v.id)}" data-t="${h(t.id)}">📦 Entregado</button>`;
+const botonEntregar = (v, t) => `<button type="button" class="boton chico entregar" data-v="${h(v.id)}" data-t="${h(t.id)}">${ICO.caja} Entregado</button>`;
 
 function marcarEntregado(v, t) {
   if (!v || !t) return;
   const d = $('#dlg');
   d.innerHTML = `<form method="dialog" id="fEntrega">
-    <h2>📦 Entregado al cliente</h2>
+    <h2>${ICO.caja} Entregado al cliente</h2>
     <p><b>${h(fletero(v.fletero))}</b> entregó en <b>${h(lugares(t.destinos))}</b>.</p>
     <p class="info">Cargó el ${fechaAr(t.fecha)} en ${h(lugares(t.origenes))}.</p>
     <div class="fila2">
@@ -244,14 +265,14 @@ buscarVersion();
 
 // ───────────── menú y rutas ─────────────
 const RUTAS = {
-  inicio: { txt: '🏠 Inicio', fn: pantallaInicio },
+  inicio: { ico: ICO.casa, txt: 'Inicio', fn: pantallaInicio },
   viaje: { fn: pantallaViaje },
   detalle: { fn: pantallaDetalle },
-  viajes: { txt: '📋 Todos los viajes', fn: pantallaViajes },
-  hr: { txt: '📥 HR recibidas', fn: pantallaHR, admin: true },
-  facturacion: { txt: '🧾 Facturación', fn: pantallaFacturacion, ver: puedeFacturar },
-  resumen: { txt: '📊 Resumen', fn: pantallaResumen, admin: true },
-  catalogos: { txt: '⚙️ Catálogos', fn: pantallaCatalogos, admin: true },
+  viajes: { ico: ICO.lista, txt: 'Todos los viajes', fn: pantallaViajes },
+  hr: { ico: ICO.bandeja, txt: 'HR recibidas', fn: pantallaHR, admin: true },
+  facturacion: { ico: ICO.recibo, txt: 'Facturación', fn: pantallaFacturacion, ver: puedeFacturar },
+  resumen: { ico: ICO.grafico, txt: 'Resumen', fn: pantallaResumen, admin: true },
+  catalogos: { ico: ICO.ajustes, txt: 'Catálogos', fn: pantallaCatalogos, admin: true },
 };
 const ruta = () => (location.hash.slice(1).split('?')[0] || 'inicio');
 const params = () => new URLSearchParams(location.hash.split('?')[1] || '');
@@ -259,8 +280,8 @@ window.addEventListener('hashchange', () => { cerrarMenu(); if (S.yo?.rol) { arm
 
 function armarMenu() {
   $('#menuLista').innerHTML = Object.entries(RUTAS).filter(([, r]) => r.txt && (!r.admin || esAdmin()) && (!r.ver || r.ver()))
-    .map(([k, r]) => `<a href="#${k}" class="${ruta() === k ? 'activo' : ''}">${r.txt}</a>`).join('') +
-    `<hr><span class="yo">👤 ${h(S.yo.nombre)}</span><button id="miClave">🔑 Cambiar mi contraseña</button><button id="salir">🚪 Salir</button>`;
+    .map(([k, r]) => `<a href="#${k}" class="${ruta() === k ? 'activo' : ''}">${r.ico || ''}${r.txt}</a>`).join('') +
+    `<hr><span class="yo">${ICO.usuario}${h(S.yo.nombre)}</span><button id="miClave">${ICO.llave}Cambiar mi contraseña</button><button id="salir">${ICO.salir}Salir</button>`;
   $('#salir').onclick = () => Datos.salir();
   $('#miClave').onclick = cambiarMiClave;
 }
@@ -381,15 +402,15 @@ function pantallaInicio() {
   const orden = (a, b) => EST_VIAJE[estadoViaje(a)].orden - EST_VIAJE[estadoViaje(b)].orden || a.ultima.localeCompare(b.ultima);
   const hace7 = sumarDias(hoy(), -7);
   const grupos = {
-    faltan: { ico: '⏳', txt: 'Pendientes', sub: 'por recibir en ADA', vacio: 'Nada pendiente. 👍',
+    faltan: { ico: ICO.reloj, txt: 'Pendientes', sub: 'por recibir en ADA', vacio: 'Nada pendiente. 👍',
       l: abiertos.filter(v => ['pendiente', 'demorado', 'sinrecepcion', 'sindatos'].includes(estadoViaje(v))).sort(orden) },
-    ruta: { ico: '🛣️', txt: 'En ruta', sub: 'todavía no vuelve a base', vacio: 'Ningún viaje en ruta.',
+    ruta: { ico: ICO.ruta, txt: 'En ruta', sub: 'todavía no vuelve a base', vacio: 'Ningún viaje en ruta.',
       l: abiertos.filter(v => estadoViaje(v) === 'enruta').sort(orden) },
-    ayer: { ico: '📅', txt: 'Ayer', sub: fechaAr(ayer()), vacio: 'Ayer no se registró nada.',
+    ayer: { ico: ICO.calendario, txt: 'Ayer', sub: fechaAr(ayer()), vacio: 'Ayer no se registró nada.',
       l: S.viajes.filter(v => (v.tramos || []).some(t => t.fecha === ayer())).sort(orden) },
-    visados: { ico: '✅', txt: 'Cerrados', sub: 'últimos 7 días', vacio: 'Todavía no se cerró ningún viaje esta semana.',
+    visados: { ico: ICO.okc, txt: 'Cerrados', sub: 'últimos 7 días', vacio: 'Todavía no se cerró ningún viaje esta semana.',
       l: S.viajes.filter(v => v.cerrado && (v.recepcion?.fecha || v.ultima) >= hace7).sort((a, b) => b.ultima.localeCompare(a.ultima)) },
-    sinemb: { ico: '🏷️', txt: 'Sin embarque', sub: 'falta el N° (desde ' + fechaAr(DESDE_HR).slice(0, 5) + ')', vacio: 'Todos los tramos tienen su N° de embarque. 👍',
+    sinemb: { ico: ICO.etiqueta, txt: 'Sin embarque', sub: 'falta el N° (desde ' + fechaAr(DESDE_HR).slice(0, 5) + ')', vacio: 'Todos los tramos tienen su N° de embarque. 👍',
       tarjeta: tarjetaSinEmbarque,
       l: tramosPlanos(S.viajes).filter(x => x.fecha >= DESDE_HR && !(x.embarque || '').trim())
         .sort((a, b) => a.fecha.localeCompare(b.fecha) || (a.creada || 0) - (b.creada || 0)) },
@@ -402,7 +423,7 @@ function pantallaInicio() {
     <div><h1>${h0 < 12 ? 'Buen día' : h0 < 20 ? 'Buenas tardes' : 'Buenas noches'}, ${h(S.yo.nombre.split(' ')[0])}</h1>
       <p>${new Date().toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long' })}
       ${S.cruce.hasta ? ` · HR recibidas hasta el <b>${fechaAr(S.cruce.hasta)}</b>` : ''}</p></div>
-    ${esRobot() ? '' : '<a class="primario grande nuevo" href="#viaje">➕ Nuevo viaje</a>'}
+    ${esRobot() ? '' : `<a class="primario grande nuevo" href="#viaje">${ICO.mas} Nuevo viaje</a>`}
   </div>
   <div class="kpis" role="tablist">
     ${Object.entries(grupos).map(([k, x]) => `<button class="kpi k-${k} ${S.pestaña === k ? 'activo' : ''}" role="tab" aria-selected="${S.pestaña === k}" data-k="${k}">
@@ -411,7 +432,7 @@ function pantallaInicio() {
   </div>
   <section class="lista-viajes">
     ${g.l.length ? `<div class="grilla">${g.l.map(g.tarjeta || tarjetaViaje).join('')}</div>` : `<div class="vacio-grande"><span>${g.ico}</span><p>${g.vacio}</p>
-      ${S.viajes.length || esRobot() ? '' : '<a class="primario" href="#viaje">➕ Cargar el primer viaje</a>'}</div>`}
+      ${S.viajes.length || esRobot() ? '' : `<a class="primario" href="#viaje">${ICO.mas} Cargar el primer viaje</a>`}</div>`}
   </section>`;
   document.querySelectorAll('.kpi').forEach(b => (b.onclick = () => { S.pestaña = b.dataset.k; pantallaInicio(); }));
   document.querySelectorAll('.form-emb').forEach(f => (f.onsubmit = async e => {
@@ -513,7 +534,7 @@ function cerrarViaje(v) {
   const emb = [...v.tramos].reverse().find(x => x.embarque)?.embarque || '';
   const d = $('#dlg');
   d.innerHTML = `<form method="dialog" id="fCerrar">
-    <h2>✅ Cerrar viaje</h2>
+    <h2>${ICO.okc} Cerrar viaje</h2>
     <p>Confirma que <b>${h(fletero(v.fletero))}</b> llegó y se <b>recibió en ADA</b>. Queda visado.</p>
     <p class="info">Último tramo: ${fechaAr(t.fecha)} · ${h(lugares(t.origenes))} → ${h(lugares(t.destinos))}${t.entrega?.fecha ? ` · entregado el ${fechaAr(t.entrega.fecha)}` : ''}.
       Visado si llega en ${LIMITE_HS} hs desde ${t.entrega?.fecha ? 'la entrega' : 'la carga'}.</p>
@@ -584,7 +605,7 @@ function pantallaViaje() {
 
   $('#app').innerHTML = `
   <form class="tarjeta formviaje" id="fViaje" autocomplete="off" novalidate>
-    <div class="titulo"><h2>${sigue ? '➕ Sigue viaje' : base ? '✏️ Editar viaje' : '🚚 Nuevo viaje'}</h2><a class="volver" href="#inicio">‹ Volver</a></div>
+    <div class="titulo"><h2>${sigue ? ICO.mas + ' Sigue viaje' : base ? ICO.lapiz + ' Editar viaje' : ICO.camion + ' Nuevo viaje'}</h2><a class="volver" href="#inicio">‹ Volver</a></div>
     <div class="segmento" role="radiogroup" aria-label="Tipo">
       ${Object.entries(TIPOS).map(([k, t]) => `<label><input type="radio" name="tipo" value="${k}" ${v.tipo === k ? 'checked' : ''}> ${t.nombre}</label>`).join('')}
     </div>
@@ -594,9 +615,9 @@ function pantallaViaje() {
     </div>
     <datalist id="dl-fleteros"></datalist><datalist id="dl-choferes"></datalist><datalist id="dl-lugares"></datalist>
     <div id="tramos"></div>
-    <button type="button" class="boton ancho" id="masTramo">➕ Sigue viaje (agregar tramo)</button>
+    <button type="button" class="boton ancho" id="masTramo">${ICO.mas} Sigue viaje (agregar tramo)</button>
     <div class="botones">
-      <button class="primario">💾 Guardar viaje</button>
+      <button class="primario">${ICO.ok} Guardar viaje</button>
       <a class="boton" href="#inicio">Cancelar</a>
       ${base && (esAdmin() || base.usuario?.uid === S.yo.uid) ? '<button type="button" class="boton peligro" id="borrar">Borrar viaje</button>' : ''}
     </div>
@@ -781,7 +802,7 @@ function pantallaViajes() {
   const foco = document.activeElement?.name;
   $('#app').innerHTML = `
   <section class="tarjeta">
-    <div class="titulo"><h2>Todos los viajes</h2><button class="boton" id="excel">⬇️ Exportar a Excel</button></div>
+    <div class="titulo"><h2>${ICO.lista} Todos los viajes</h2><button class="boton" id="excel">${ICO.descarga} Exportar a Excel</button></div>
     <form class="filtros" id="fFiltro">
       <label>Desde <input type="date" name="desde" value="${h(F.desde)}"></label>
       <label>Hasta <input type="date" name="hasta" value="${h(F.hasta)}"></label>
@@ -875,17 +896,17 @@ function pantallaHR() {
   const conViaje = cruce.filter(c => c.x).length;
   $('#app').innerHTML = `
   <section class="tarjeta">
-    <h2>Subir planilla de HR recibidas</h2>
+    <h2>${ICO.bandeja} Subir planilla de HR recibidas</h2>
     <p>Arrastra acá el Excel que sale del sistema (<i>Planilla_HR_recibidas_….xlsx</i>), o tócalo para elegirlo.
       Se puede subir las veces que quieras: lo repetido se actualiza, no se duplica.</p>
-    <label class="soltar" id="soltar"><input type="file" accept=".xlsx,.xls" id="archHR" hidden>📥 Elegir o soltar el Excel</label>
+    <label class="soltar" id="soltar"><input type="file" accept=".xlsx,.xls" id="archHR" hidden>${ICO.bandeja} Elegir o soltar el Excel</label>
     <p class="info">${S.cruce.hasta ? `Recepciones cargadas: <b>${S.recs.length}</b>, la última del <b>${fechaAr(S.cruce.hasta)}</b>.` : 'Todavía no hay recepciones cargadas.'}</p>
   </section>
-  <details class="tarjeta" ${sob.length ? 'open' : ''}><summary><h2>⚠️ HR recibidas sin viaje registrado (${sob.length})</h2></summary>
+  <details class="tarjeta" ${sob.length ? 'open' : ''}><summary><h2>${ICO.alerta} HR recibidas sin viaje registrado (${sob.length})</h2></summary>
     <p class="info">Llegaron a ADA desde el ${fechaAr(DESDE_HR)} pero nadie las registró (o se registraron con otro transporte o fecha).</p>
     ${sob.length ? tablaRecs(sob) : '<p class="vacio">Ninguna. Todo lo recibido tiene su viaje. 👍</p>'}
   </details>
-  <details class="tarjeta" open><summary><h2>🔗 Cruce con la planilla de HR (${conViaje} de ${cruce.length} con viaje)</h2></summary>
+  <details class="tarjeta" open><summary><h2>${ICO.enlace} Cruce con la planilla de HR (${conViaje} de ${cruce.length} con viaje)</h2></summary>
     <p class="info">Cada HR recibida desde el ${fechaAr(DESDE_HR)} con el viaje de la app que le corresponde
       (por N° de embarque, o por transporte y fecha ≈).</p>
     ${cruce.length ? tablaCruce(cruce) : '<p class="vacio">Todavía no hay recepciones desde esa fecha.</p>'}
@@ -957,10 +978,10 @@ function pantallaFacturacion() {
   const facts = [...(S.facturas || [])].sort((a, b) => b.fecha.localeCompare(a.fecha) || (b.creado || 0) - (a.creado || 0));
   const sumaPend = pend.reduce((s, r) => s + (r.valor || 0), 0);
   $('#app').innerHTML = `
-  <div class="titulo"><h1>🧾 Facturación</h1></div>
+  <div class="titulo"><h1>${ICO.recibo} Facturación</h1></div>
   <p class="info">HR recibidas desde el ${fechaAr(DESDE_HR)}. Tilda las HR que cubre una factura del transporte y cárgala: queda el valor de las HR contra lo facturado.</p>
   <section class="tarjeta">
-    <div class="titulo"><h2>⏳ Pendientes de facturación <span class="cuenta">${pend.length}</span></h2><span class="info">${plata(sumaPend)} en HR</span></div>
+    <div class="titulo"><h2>${ICO.reloj} Pendientes de facturación <span class="cuenta">${pend.length}</span></h2><span class="info">${plata(sumaPend)} en HR</span></div>
     <form class="filtros" id="fFiltroFac"><label>Transporte (planilla) <select name="transporte"><option value="">Todos</option>
       ${transportes.map(t => `<option ${F.transporte === t ? 'selected' : ''}>${h(t)}</option>`).join('')}</select></label></form>
     ${lista.length ? `<div class="tabla"><table><thead><tr><th><input type="checkbox" id="todasHR" aria-label="Elegir todas"></th><th>Fecha recep.</th><th>N° embarque</th><th>Transporte (planilla)</th><th>Viaje en la app</th><th>Valor HR</th><th>Remitos</th></tr></thead><tbody>
@@ -970,11 +991,11 @@ function pantallaFacturacion() {
         <td data-t="Viaje">${x ? `${h(fletero(x.fletero))} · ${fechaAr(x.fecha).slice(0, 5)} <small class="det">${h(lugares(x.tramo.origenes))} → ${h(lugares(x.tramo.destinos))}</small>` : '<span class="nota">Sin viaje</span>'}</td>
         <td data-t="Valor" class="num">${plata(r.valor)}</td><td data-t="Remitos" class="num">${h(r.remitos ?? '')}</td></tr>`; }).join('')}
       </tbody></table></div>
-      <div class="botones barra-fac"><button class="primario" id="cargarFac" disabled>🧾 Cargar factura de las HR elegidas</button></div>`
+      <div class="botones barra-fac"><button class="primario" id="cargarFac" disabled>${ICO.recibo} Cargar factura de las HR elegidas</button></div>`
     : '<p class="vacio">No hay HR pendientes de facturación. 👍</p>'}
   </section>
   <section class="tarjeta">
-    <h2>✅ Facturas cargadas <span class="cuenta">${facts.length}</span></h2>
+    <h2>${ICO.okc} Facturas cargadas <span class="cuenta">${facts.length}</span></h2>
     ${facts.length ? `<div class="tabla"><table><thead><tr><th>Fecha</th><th>N° factura</th><th>Transporte</th><th>HR</th><th>Valor HR</th><th>Neto</th><th>IVA</th><th>Total</th><th>Diferencia (neto − HR)</th><th>Cargó</th><th></th></tr></thead><tbody>
       ${facts.map(f => { const v = valorHRs(f); return `<tr>
         <td data-t="Fecha">${fechaAr(f.fecha)}</td><td data-t="N° factura"><b>${h(f.numero)}</b>${f.obs ? `<small class="det">${h(f.obs)}</small>` : ''}</td>
@@ -992,7 +1013,7 @@ function pantallaFacturacion() {
   const actualizar = () => {
     const l = elegidas(), b = $('#cargarFac'); if (!b) return;
     b.disabled = !l.length;
-    b.textContent = l.length ? `🧾 Cargar factura de ${l.length} HR (${plata(l.reduce((s, r) => s + (r.valor || 0), 0))})` : '🧾 Cargar factura de las HR elegidas';
+    b.innerHTML = ICO.recibo + (l.length ? ` Cargar factura de ${l.length} HR (${plata(l.reduce((s, r) => s + (r.valor || 0), 0))})` : ' Cargar factura de las HR elegidas');
   };
   document.querySelectorAll('.selHR').forEach(c => (c.onchange = actualizar));
   const todas = $('#todasHR');
@@ -1017,7 +1038,7 @@ function dialogoFactura(f, hrs) {
   const valor = f ? valorHRs(f) : det.reduce((s, d) => s + (d.valor || 0), 0);
   const d = $('#dlg');
   d.innerHTML = `<form method="dialog" id="fFac" novalidate>
-    <h2>🧾 ${f ? 'Editar factura' : 'Cargar factura'}</h2>
+    <h2>${ICO.recibo} ${f ? 'Editar factura' : 'Cargar factura'}</h2>
     <p class="info">${det.length} HR: ${det.map(x => h(x.embarque)).join(', ')} · ${h([...new Set(det.map(x => x.fletero))].join(', '))}<br>Valor de las HR: <b>${plata(valor)}</b></p>
     <div class="fila2">
       <label>N° de factura <input name="numero" required placeholder="ej. A 0001-00001234" value="${h(f?.numero || '')}" autocomplete="off"></label>
@@ -1093,7 +1114,7 @@ function pantallaResumen() {
   const filas = Object.entries(porFl).sort((a, b) => b[1].total - a[1].total);
   $('#app').innerHTML = `
   <section class="tarjeta">
-    <h2>Viajes por transporte</h2>
+    <h2>${ICO.grafico} Viajes por transporte</h2>
     <p class="info">Viajes por mes de salida; las columnas de visado cuentan tramos que llegan a ADA o a cliente.</p>
     ${filas.length ? `<div class="tabla"><table class="resumen"><thead><tr><th>Transporte</th>${ms.map(m => `<th class="num">${mes(m)}</th>`).join('')}
       <th class="num">Total</th><th class="num">✅ en 24 hs</th><th class="num">🟠 con demora</th><th class="num">⚠️❌ sin recep.</th></tr></thead><tbody>
@@ -1118,26 +1139,26 @@ function pantallaCatalogos() {
   const fl = [...S.fleteros].sort(porNombre), lu = [...S.lugaresCol].sort((a, b) => (a.zona || '').localeCompare(b.zona || '') || porNombre(a, b));
   const ch = [...S.choferes].sort((a, b) => fletero(a.fletero).localeCompare(fletero(b.fletero)) || porNombre(a, b));
   $('#app').innerHTML = `
-  <div class="titulo"><h1>Catálogos</h1></div>
+  <div class="titulo"><h1>${ICO.ajustes} Catálogos</h1></div>
   <p class="info">Los cambios se guardan solos. Para sacar algo de las listas márcalo como <b>oculto</b>
     (no se borra porque lo pueden usar viajes viejos). "Usos" = en cuántos viajes aparece.</p>
-  <details class="tarjeta" open><summary><h2>🚚 Transportes (${n(fl)})</h2></summary>
+  <details class="tarjeta" open><summary><h2>${ICO.camion} Transportes (${n(fl)})</h2></summary>
     <div class="tabla"><table class="editable" data-col="fleteros"><thead><tr><th>Nombre</th><th>Otros nombres (como aparece en la planilla de HR), separados por coma</th><th>Usos</th><th>Oculto</th></tr></thead><tbody>
     ${fl.map(x => `<tr data-id="${h(x.id)}"><td><input data-c="nombre" value="${h(x.nombre)}"></td><td><input data-c="alias" value="${h((x.alias || []).join(', '))}"></td>${uso(x)}${ocultoTd(x)}</tr>`).join('') || '<tr><td colspan="4" class="vacio">Vacío. Se agregan desde el viaje o con el botón.</td></tr>'}
     </tbody></table></div><button class="boton agregar" data-col="fleteros">+ Agregar transporte</button></details>
-  <details class="tarjeta"><summary><h2>📍 Lugares (${n(lu)} + 2 fijos)</h2></summary>
+  <details class="tarjeta"><summary><h2>${ICO.pin} Lugares (${n(lu)} + 2 fijos)</h2></summary>
     <p class="info">Fijos: <b>REPARTO ADA</b> y <b>ADA CTES</b>.</p>
     <div class="tabla"><table class="editable" data-col="lugares"><thead><tr><th>Nombre</th><th>Zona</th><th>Usos</th><th>Oculto</th></tr></thead><tbody>
     ${lu.map(x => `<tr data-id="${h(x.id)}"><td><input data-c="nombre" value="${h(x.nombre)}"></td>
       <td><select data-c="zona">${ZONAS.filter(z => z.id !== 'ada').map(z => `<option value="${z.id}" ${x.zona === z.id ? 'selected' : ''}>${z.nombre}</option>`).join('')}</select></td>
 ${uso(x)}${ocultoTd(x)}</tr>`).join('') || '<tr><td colspan="4" class="vacio">Vacío.</td></tr>'}
     </tbody></table></div><button class="boton agregar" data-col="lugares">+ Agregar lugar</button></details>
-  <details class="tarjeta"><summary><h2>🧑‍✈️ Choferes (${n(ch)})</h2></summary>
+  <details class="tarjeta"><summary><h2>${ICO.volante} Choferes (${n(ch)})</h2></summary>
     <p class="info">Los choferes se agregan desde el viaje (＋ al lado del chofer), porque van con su transporte.</p>
     <div class="tabla"><table class="editable" data-col="choferes"><thead><tr><th>Transporte</th><th>Nombre y apellido</th><th>Usos</th><th>Oculto</th></tr></thead><tbody>
     ${ch.map(x => `<tr data-id="${h(x.id)}"><td>${h(fletero(x.fletero))}</td><td><input data-c="nombre" value="${h(x.nombre)}"></td>${uso(x)}${ocultoTd(x)}</tr>`).join('') || '<tr><td colspan="4" class="vacio">Vacío.</td></tr>'}
     </tbody></table></div></details>
-  <details class="tarjeta"><summary><h2>👤 Usuarios</h2></summary>
+  <details class="tarjeta"><summary><h2>${ICO.usuario} Usuarios</h2></summary>
     <div id="usuarios"></div>
     <form id="fUsuario" class="filtros">
       <label>Nombre <input name="nombre" required placeholder="ej. Juan Pérez"></label>
@@ -1191,7 +1212,7 @@ function usuariosLista() {
         ${mailDe(u) ? `<small class="det">${h(mailDe(u))}</small>` : ''}${yo ? ' <span class="tag">tú</span>' : ''}</td>
       <td><select data-u="rol" ${yo ? 'disabled' : ''} aria-label="Rol">${opcionesRol(u.rol)}</select></td>
       <td class="centro"><input type="checkbox" data-u="activo" ${u.bloqueado ? '' : 'checked'} ${yo ? 'disabled' : ''} aria-label="Activo"></td>
-      <td>${yo ? '' : '<button type="button" class="boton chico nueva-clave">🔑 Nueva contraseña</button>'}</td></tr>`; }).join('')}
+      <td>${yo ? '' : `<button type="button" class="boton chico nueva-clave">${ICO.llave} Nueva contraseña</button>`}</td></tr>`; }).join('')}
   </tbody></table></div>
   <p class="info">Si alguien se olvida la contraseña, tócale <b>🔑 Nueva contraseña</b>, escribe una y pásasela: sigue entrando con el mismo usuario.
     Cada uno también puede cambiar la suya desde ☰ → 🔑 Cambiar mi contraseña. Desactivar = no puede entrar más (sus viajes quedan).</p>`;
@@ -1224,7 +1245,7 @@ function darNuevaClave(u) {
   if (!u) return;
   const d = $('#dlg');
   d.innerHTML = `<form method="dialog" id="fNueva">
-    <h2>🔑 Nueva contraseña</h2>
+    <h2>${ICO.llave} Nueva contraseña</h2>
     <p>Contraseña nueva para <b>${h(u.nombre)}</b> (entra con <b>${h(usuarioDe(u))}</b>). Después pásasela: sigue entrando igual que siempre.</p>
     <label>Contraseña nueva <small>(mínimo 6)</small><input name="nueva" minlength="6" required autocomplete="off"></label>
     <div class="botones"><button class="primario" value="ok">Guardar contraseña</button><button class="boton" value="no" formnovalidate>Cancelar</button></div>
@@ -1248,7 +1269,7 @@ function cambiarMiClave() {
   cerrarMenu();
   const d = $('#dlg');
   d.innerHTML = `<form method="dialog" id="fClave">
-    <h2>🔑 Cambiar mi contraseña</h2>
+    <h2>${ICO.llave} Cambiar mi contraseña</h2>
     <label>Contraseña actual <input type="password" name="actual" autocomplete="current-password" required></label>
     <label>Contraseña nueva <small>(mínimo 6)</small><input type="password" name="nueva" minlength="6" autocomplete="new-password" required></label>
     <label>Repetir la nueva <input type="password" name="otra" minlength="6" autocomplete="new-password" required></label>

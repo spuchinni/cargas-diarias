@@ -173,8 +173,8 @@ table.editable input, table.editable select { margin: 0; padding: 6px 8px; }
 
 details > summary { list-style: none; cursor: pointer; }
 details > summary::-webkit-details-marker { display: none; }
-details > summary h2::before { content: '▸ '; color: var(--suave); }
-details[open] > summary h2::before { content: '▾ '; }
+details > summary h2::before { content: '▸'; color: var(--suave); margin-right: .35em; }
+details[open] > summary h2::before { content: '▾'; }
 details[open] > summary { margin-bottom: 8px; }
 .soltar { display: block; text-align: center; padding: 28px 16px; border: 2px dashed var(--borde); border-radius: 10px; cursor: pointer; font-weight: 600; color: var(--marca); }
 .soltar.encima, .soltar:hover { border-color: var(--marca); background: var(--marca2); }
@@ -365,3 +365,16 @@ tr.sinviaje td { background: var(--mal2); }
 #nueva .primario:hover { transform: translateY(-1px); box-shadow: 0 6px 16px rgba(0,0,0,.25); }
 #nueva .primario:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
 @media (max-width: 600px) { #nueva .primario { width: 100%; } }
+
+/* Íconos de línea en títulos, menú y recuadros */
+h1 > svg, h2 > svg, .soltar > svg { width: 1em; height: 1em; vertical-align: -.12em; margin-right: .3em; color: var(--marca); flex: none; }
+.titulo h1, .titulo h2, summary h2 { display: inline-flex; align-items: center; gap: .1em; }
+#menuLista a, #menuLista button, #menuLista .yo { display: flex; align-items: center; gap: 10px; }
+#menuLista .yo svg { width: 16px; height: 16px; }
+#menuLista a svg, #menuLista button svg { width: 18px; height: 18px; color: var(--suave); flex: none; }
+#menuLista a:hover svg, #menuLista button:hover svg, #menuLista a.activo svg { color: var(--marca); }
+.k-ico { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; background: rgba(255,255,255,.18); }
+.k-ico svg { width: 24px; height: 24px; }
+.vacio-grande span svg { width: 40px; height: 40px; color: var(--marca); }
+.primario svg, .boton svg { vertical-align: -.15em; }
+.primario.nuevo, #masTramo, .primario:has(> svg), .boton.chico:has(> svg) { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
