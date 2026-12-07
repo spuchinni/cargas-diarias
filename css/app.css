@@ -154,6 +154,7 @@ td.acciones { white-space: nowrap; }
 .boton.mini svg { width: 14px; height: 14px; }
 .boton.mini:hover { background: var(--marca2); }
 .boton.mini.editar:hover { background: var(--marca); filter: brightness(1.12); }
+.boton.mini.peligro:hover { background: var(--mal2); }
 .boton.mini:focus-visible { outline: 2px solid var(--marca); outline-offset: 2px; }
 tr.total td { font-weight: 700; border-top: 2px solid var(--borde); }
 table.editable input, table.editable select { margin: 0; padding: 6px 8px; }

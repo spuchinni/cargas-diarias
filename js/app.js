@@ -38,7 +38,8 @@ const plata = n => n == null ? '' : '$ ' + Math.round(n).toLocaleString('es-AR')
 // Íconos de línea para los botones (toman el color del texto).
 const ico = d => `<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 const ICO = { mas: ico('<path d="M12 5v14M5 12h14"/>'), lapiz: ico('<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>'), ok: ico('<path d="M20 6 9 17l-5-5"/>'),
-  ojo: ico('<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>') };
+  ojo: ico('<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>'),
+  tacho: ico('<path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M6 6l1 14h10l1-14"/>') };
 const ayer = () => sumarDias(hoy(), -1);
 const hace = f => { const d = dias(f, hoy()); return d <= 0 ? 'hoy' : d === 1 ? 'ayer' : `hace ${d} días`; };
 const iniciales = s => (s || '?').split(/\s+/).filter(Boolean).slice(0, 2).map(p => p[0]).join('');
@@ -981,8 +982,8 @@ function pantallaFacturacion() {
         <td data-t="Valor HR" class="num">${plata(v)}</td><td data-t="Neto" class="num">${plata(f.neto)}</td><td data-t="IVA" class="num">${plata(f.iva)}</td>
         <td data-t="Total" class="num"><b>${plata(f.total)}</b></td><td data-t="Diferencia" class="num">${textoDif((f.neto || 0) - v, v)}</td>
         <td data-t="Cargó">${h(f.usuario?.nombre)}</td>
-        <td class="acciones"><button class="link editar-fac" data-id="${h(f.id)}">Editar</button>
-          ${esAdmin() || f.usuario?.uid === S.yo.uid ? `<button class="link borrar-fac" data-id="${h(f.id)}">Borrar</button>` : ''}</td></tr>`; }).join('')}
+        <td class="acciones"><span class="mini-acc"><button class="boton mini editar editar-fac" data-id="${h(f.id)}">${ICO.lapiz} Editar</button>
+          ${esAdmin() || f.usuario?.uid === S.yo.uid ? `<button class="boton mini peligro borrar-fac" data-id="${h(f.id)}">${ICO.tacho} Borrar</button>` : ''}</span></td></tr>`; }).join('')}
     </tbody></table></div>` : '<p class="vacio">Todavía no se cargó ninguna factura.</p>'}
   </section>`;
 
