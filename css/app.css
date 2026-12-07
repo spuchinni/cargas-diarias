@@ -110,10 +110,10 @@ button { font: inherit; cursor: pointer; }
 .volver:hover { border-color: var(--marca); background: var(--tarjeta); }
 .volver:focus-visible { outline: 2px solid var(--marca); outline-offset: 2px; }
 .titulo .volver { margin-bottom: 0; }
-.det-acciones .boton { display: inline-flex; align-items: center; justify-content: center; gap: 8px; font-weight: 600;
+.vc-acciones .boton { display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-weight: 600;
   box-shadow: 0 1px 2px rgba(0,0,0,.06); transition: background .15s, color .15s, box-shadow .15s; }
-.det-acciones .boton:hover { background: var(--marca2); box-shadow: 0 2px 6px rgba(0,0,0,.1); }
-.det-acciones .boton:focus-visible { outline: 2px solid var(--marca); outline-offset: 2px; }
+.vc-acciones .boton:hover { background: var(--marca2); box-shadow: 0 2px 6px rgba(0,0,0,.1); }
+.vc-acciones .boton:focus-visible { outline: 2px solid var(--marca); outline-offset: 2px; }
 .boton.editar { background: var(--marca); color: var(--sobre-marca); }
 .boton.editar:hover { background: var(--marca); color: var(--sobre-marca); filter: brightness(1.12); }
 .link { background: none; border: 0; padding: 0; color: var(--marca); text-decoration: underline; font-size: .9em; }
@@ -252,7 +252,7 @@ details[open] > summary { margin-bottom: 8px; }
 .vc-mas { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .25s ease; }
 .vc-mas > div { overflow: hidden; }
 .vc-mas .tramos { margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--borde); }
-.vc-acciones { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
+.vc-acciones { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
 /* Al pasar el puntero se ven los tramos; con un clic se abre el viaje completo (#detalle). */
 .vcard { cursor: pointer; }
 .vcard:focus-within .vc-mas { grid-template-rows: 1fr; }
@@ -346,5 +346,12 @@ tr.sinviaje td { background: var(--mal2); }
   display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; padding: 16px 18px;
   background: var(--marca); color: #fff; border-radius: 14px; box-shadow: 0 14px 36px rgba(20,40,80,.35); font-size: 1.05rem; }
 #nueva[hidden] { display: none; }
-#nueva .primario { background: #fff; color: var(--marca); font-weight: 800; padding: 12px 20px; margin: 0; width: auto; }
+#nueva .txt { display: flex; align-items: center; gap: 12px; flex: 1 1 280px; line-height: 1.35; }
+#nueva .txt small { display: block; color: rgba(255,255,255,.82); font-size: .9rem; }
+#nueva .ico-nueva { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: rgba(255,255,255,.16); }
+#nueva .primario { display: inline-flex; align-items: center; justify-content: center; gap: 8px; background: #fff; color: var(--marca);
+  font-weight: 700; padding: 11px 20px; margin: 0; width: auto; border: 0; border-radius: 999px; box-shadow: 0 2px 8px rgba(0,0,0,.18);
+  transition: transform .15s, box-shadow .15s; }
+#nueva .primario:hover { transform: translateY(-1px); box-shadow: 0 6px 16px rgba(0,0,0,.25); }
+#nueva .primario:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
 @media (max-width: 600px) { #nueva .primario { width: 100%; } }

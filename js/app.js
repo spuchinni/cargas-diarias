@@ -35,6 +35,9 @@ const lugares = ids => (ids || []).map(i => lugar(i)?.nombre).filter(Boolean).jo
 const porNombre = (a, b) => a.nombre.localeCompare(b.nombre);
 const visibles = l => (l || []).filter(x => !x.oculto).sort(porNombre);
 const plata = n => n == null ? '' : '$ ' + Math.round(n).toLocaleString('es-AR');
+// Íconos de línea para los botones (toman el color del texto).
+const ico = d => `<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+const ICO = { mas: ico('<path d="M12 5v14M5 12h14"/>'), lapiz: ico('<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>'), ok: ico('<path d="M20 6 9 17l-5-5"/>') };
 const ayer = () => sumarDias(hoy(), -1);
 const hace = f => { const d = dias(f, hoy()); return d <= 0 ? 'hoy' : d === 1 ? 'ayer' : `hace ${d} días`; };
 const iniciales = s => (s || '?').split(/\s+/).filter(Boolean).slice(0, 2).map(p => p[0]).join('');
@@ -346,9 +349,9 @@ function tarjetaViaje(v) {
       <ol class="tramos">${tramos}</ol>
       ${v.recepcion?.fecha ? `<p class="recibido">✅ Recibido en ADA el ${fechaAr(v.recepcion.fecha)}${v.recepcion.hr ? ` · HR ${h(v.recepcion.hr)}` : ''} <small>(cerrado por ${h(v.recepcion.por || '')})</small></p>` : ''}
       <div class="vc-acciones">
-        ${abierto ? `<a class="boton chico" href="#viaje?sigue=${encodeURIComponent(v.id)}">➕ Sigue viaje</a>` : ''}
-        ${esRobot() ? '' : `<a class="link" href="#viaje?id=${encodeURIComponent(v.id)}">Editar</a>`}
-        ${abierto ? `<button class="boton chico cerrar" data-id="${h(v.id)}">✅ Cerrar viaje</button>` : ''}
+        ${abierto ? `<a class="boton chico" href="#viaje?sigue=${encodeURIComponent(v.id)}">${ICO.mas} Sigue viaje</a>` : ''}
+        ${esRobot() ? '' : `<a class="boton chico editar" href="#viaje?id=${encodeURIComponent(v.id)}">${ICO.lapiz} Editar</a>`}
+        ${abierto ? `<button class="boton chico cerrar" data-id="${h(v.id)}">${ICO.ok} Cerrar viaje</button>` : ''}
       </div>
     </div></div>
   </article>`;
@@ -491,9 +494,9 @@ function pantallaDetalle() {
           <td class="acciones">${puedeEntregar(v, t) && !esRobot() ? botonEntregar(v, t) : ''}</td></tr>`;
         }).join('')}</tbody></table></div>
       <div class="vc-acciones det-acciones">
-        ${abierto ? `<a class="boton" href="#viaje?sigue=${encodeURIComponent(v.id)}"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg> Sigue viaje (agregar tramo)</a>` : ''}
-        ${esRobot() ? '' : `<a class="boton editar" href="#viaje?id=${encodeURIComponent(v.id)}"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg> Editar</a>`}
-        ${abierto ? `<button class="boton cerrar" data-id="${h(v.id)}"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg> Cerrar viaje</button>` : ''}
+        ${abierto ? `<a class="boton" href="#viaje?sigue=${encodeURIComponent(v.id)}">${ICO.mas} Sigue viaje (agregar tramo)</a>` : ''}
+        ${esRobot() ? '' : `<a class="boton editar" href="#viaje?id=${encodeURIComponent(v.id)}">${ICO.lapiz} Editar</a>`}
+        ${abierto ? `<button class="boton cerrar" data-id="${h(v.id)}">${ICO.ok} Cerrar viaje</button>` : ''}
       </div>
     </section>`;
   }
