@@ -452,7 +452,7 @@ document.addEventListener('keydown', e => {
 // ───────────── viaje completo ─────────────
 function pantallaDetalle() {
   const v = S.viajes.find(x => x.id === params().get('id'));
-  const volver = `<button class="link" id="volver">← Volver</button>`;
+  const volver = `<button class="volver" id="volver">‹ Volver</button>`;
   if (!v) {
     $('#app').innerHTML = `<section class="tarjeta">${volver}<p class="vacio">No encontré ese viaje (puede ser de hace más de ${S.desde ? 'los días cargados' : 'un tiempo'}).</p></section>`;
   } else {
@@ -579,7 +579,7 @@ function pantallaViaje() {
 
   $('#app').innerHTML = `
   <form class="tarjeta formviaje" id="fViaje" autocomplete="off" novalidate>
-    <div class="titulo"><h2>${sigue ? '➕ Sigue viaje' : base ? '✏️ Editar viaje' : '🚚 Nuevo viaje'}</h2><a class="link" href="#inicio">Volver</a></div>
+    <div class="titulo"><h2>${sigue ? '➕ Sigue viaje' : base ? '✏️ Editar viaje' : '🚚 Nuevo viaje'}</h2><a class="volver" href="#inicio">‹ Volver</a></div>
     <div class="segmento" role="radiogroup" aria-label="Tipo">
       ${Object.entries(TIPOS).map(([k, t]) => `<label><input type="radio" name="tipo" value="${k}" ${v.tipo === k ? 'checked' : ''}> ${t.nombre}</label>`).join('')}
     </div>

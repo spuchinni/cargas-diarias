@@ -104,6 +104,12 @@ button { font: inherit; cursor: pointer; }
 .boton.chico { padding: 6px 12px; font-size: .88rem; font-weight: 600; }
 .boton.ancho { width: 100%; margin-bottom: 16px; border-style: dashed; font-weight: 600; }
 .boton.peligro { color: var(--mal); border-color: var(--mal); }
+.volver { display: inline-flex; align-items: center; gap: 4px; padding: 6px 14px 6px 10px; margin-bottom: 10px;
+  border-radius: 999px; border: 1px solid var(--borde); background: var(--marca2); color: var(--marca);
+  font: inherit; font-size: .9rem; font-weight: 600; text-decoration: none; cursor: pointer; transition: background .15s, border-color .15s; }
+.volver:hover { border-color: var(--marca); background: var(--tarjeta); }
+.volver:focus-visible { outline: 2px solid var(--marca); outline-offset: 2px; }
+.titulo .volver { margin-bottom: 0; }
 .link { background: none; border: 0; padding: 0; color: var(--marca); text-decoration: underline; font-size: .9em; }
 .botones { display: flex; gap: 8px; flex-wrap: wrap; }
 .botones > * { flex: 1 1 160px; }
