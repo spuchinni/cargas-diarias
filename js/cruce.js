@@ -1,5 +1,5 @@
 // Cruce de las cargas con la planilla de HR recibidas en ADA (el "visado" automático).
-import { norm, claveNombre, dias, numerosEmbarque } from './util.js';
+import { norm, claveNombre, dias, diasHabiles, numerosEmbarque } from './util.js';
 
 export const LIMITE_HS = 24;      // tiempo máximo de viaje antes de marcarlo como demorado
 export const DIAS_SIN_RECEP = 7;  // después de esto, "sin recepción"
@@ -117,7 +117,7 @@ export function cruzar(cargas, recepciones, cat, hoyStr) {
   for (const c of aCruzar) {
     const p = porCarga[c.id];
     if (p) {
-      const d = Math.min(...p.recepciones.map(r => dias(c.fecha, r.fecha)));
+      const d = Math.min(...p.recepciones.map(r => diasHabiles(c.fecha, r.fecha)));
       p.dias = d;
       p.estado = d * 24 <= LIMITE_HS ? 'visado' : 'demora';
       // cruzó por número de embarque pero la HR dice otro fletero: avisar
@@ -126,7 +126,7 @@ export function cruzar(cargas, recepciones, cat, hoyStr) {
       // la carga es anterior a las planillas de HR subidas: no se puede saber
       porCarga[c.id] = { estado: 'sindatos', recepciones: [] };
     } else {
-      const d = dias(c.fecha, ref);
+      const d = diasHabiles(c.fecha, ref);
       porCarga[c.id] = {
         estado: d * 24 <= LIMITE_HS ? 'pendiente' : d <= DIAS_SIN_RECEP ? 'demorado' : 'sinrecepcion',
         recepciones: [], dias: d,

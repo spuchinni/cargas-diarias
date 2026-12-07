@@ -2,7 +2,7 @@ import { Datos, DEMO, deMail } from './datos.js';
 import { ZONAS, TIPOS, LUGARES_FIJOS, DESDE_HR } from './semilla.js';
 import { leerPlanillaHR, ESTADOS, LIMITE_HS } from './cruce.js';
 import { claveTramo, tramosPlanos, todosLugares as lugaresCon, vaABase, desdeCuando, calcularCruce, libroExcelFormato } from './reporte.js';
-import { hoy, fechaAr, sumarDias, dias, norm, id as nuevoId } from './util.js';
+import { hoy, fechaAr, sumarDias, dias, diasHabiles, norm, id as nuevoId } from './util.js';
 import { VERSION } from './version.js';
 
 // ───────────── estado ─────────────
@@ -54,7 +54,7 @@ function estadoViaje(v) {
   if (!t) return 'enruta';
   const e = estadoTramo(v, t).estado;
   if (v.cerrado) {
-    if (v.recepcion?.fecha) return dias(desdeCuando(t), v.recepcion.fecha) * 24 <= LIMITE_HS ? 'visado' : 'demora';
+    if (v.recepcion?.fecha) return diasHabiles(desdeCuando(t), v.recepcion.fecha) * 24 <= LIMITE_HS ? 'visado' : 'demora';
     return ['visado', 'demora'].includes(e) ? e : 'terminado';
   }
   // Abierto: "pendiente de recibir" solo si el último tramo viene a base; si no, está en ruta.
@@ -521,7 +521,7 @@ function cerrarViaje(v) {
   const f = $('#fCerrar');
   d.onclose = async () => {
     if (d.returnValue !== 'ok' || !f.fecha.value) return;
-    const dd = dias(desdeCuando(t), f.fecha.value);
+    const dd = diasHabiles(desdeCuando(t), f.fecha.value);
     try {
       await Datos.guardarViaje({ id: v.id, cerrado: true, recepcion: { fecha: f.fecha.value, hr: f.hr.value.trim(), por: S.yo.nombre } }, S.yo);
       aviso(dd * 24 <= LIMITE_HS ? 'Viaje cerrado: entregado en ADA ✔' : `Viaje cerrado: entregado en ADA con demora (${dd} días).`);

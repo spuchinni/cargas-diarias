@@ -577,7 +577,7 @@ Private Function CalcularCruce(ByVal viajes As Collection, ByVal recsIn As Colle
             Set p = porCarga(c("id"))
             md = 1000000000
             For Each r In p("recepciones")
-                d = Dias(c("fecha"), r("fecha")): If d < md Then md = d
+                d = DiasHabiles(c("fecha"), r("fecha")): If d < md Then md = d
             Next
             p("dias") = md
             p("estado") = IIf(md * 24 <= LIMITE_HS, "visado", "demora")
@@ -586,7 +586,7 @@ Private Function CalcularCruce(ByVal viajes As Collection, ByVal recsIn As Colle
             If recs.Count > 0 And c("fecha") < desde Then
                 p("estado") = "sindatos"
             Else
-                d = Dias(c("fecha"), ref): p("dias") = d
+                d = DiasHabiles(c("fecha"), ref): p("dias") = d
                 If d * 24 <= LIMITE_HS Then
                     p("estado") = "pendiente"
                 ElseIf d <= DIAS_SIN_RECEP Then
@@ -614,7 +614,7 @@ Private Function CalcularCruce(ByVal viajes As Collection, ByVal recsIn As Colle
                     If p("estado") = "visado" Or p("estado") = "demora" Then ok = False
                 End If
                 If ok Then
-                    d = Dias(DesdeCuando(t), Txt(rec, "fecha")): If d < 0 Then d = 0
+                    d = DiasHabiles(DesdeCuando(t), Txt(rec, "fecha")): If d < 0 Then d = 0
                     Set p = NuevoDict()
                     p("estado") = IIf(d * 24 <= LIMITE_HS, "visado", "demora"): p("dias") = d: p("via") = "manual"
                     Set p("recepciones") = New Collection
@@ -1058,7 +1058,7 @@ Private Function EstadoViaje(ByVal v As Object, ByVal porCarga As Object) As Str
         Set rec = Obj(v, "recepcion")
         If Not rec Is Nothing Then
             If Len(Txt(rec, "fecha")) > 0 Then
-                EstadoViaje = IIf(Dias(DesdeCuando(t), Txt(rec, "fecha")) * 24 <= LIMITE_HS, "visado", "demora"): Exit Function
+                EstadoViaje = IIf(DiasHabiles(DesdeCuando(t), Txt(rec, "fecha")) * 24 <= LIMITE_HS, "visado", "demora"): Exit Function
             End If
         End If
         If e = "visado" Or e = "demora" Then EstadoViaje = e Else EstadoViaje = "terminado"
@@ -1524,6 +1524,27 @@ End Function
 Private Function Dias(ByVal a As String, ByVal b As String) As Long
     If Len(a) < 10 Or Len(b) < 10 Then Dias = 100000: Exit Function
     Dias = CLng(FechaDe(b) - FechaDe(a))
+End Function
+
+' Feriados nacionales: copia de FERIADOS en js/util.js (si se cambia uno, cambiar el otro).
+' Los dias no laborables (turisticos, Jueves Santo) no van: para el deposito son dias normales.
+Private Function EsFeriado(ByVal f As String) As Boolean
+    Dim FERIADOS_2026 As String, FERIADOS_2027 As String
+    FERIADOS_2026 = "2026-01-01,2026-02-16,2026-02-17,2026-03-24,2026-04-02,2026-04-03,2026-05-01,2026-05-25,2026-06-15,2026-06-20,2026-07-09,2026-08-17,2026-10-12,2026-11-09,2026-11-23,2026-12-08,2026-12-25"
+    FERIADOS_2027 = "2027-01-01,2027-02-08,2027-02-09,2027-03-24,2027-03-26,2027-04-02,2027-05-01,2027-05-25,2027-06-20,2027-06-21,2027-07-09,2027-08-16,2027-10-11,2027-12-08,2027-12-25"
+    EsFeriado = InStr(1, FERIADOS_2026 & "," & FERIADOS_2027, f) > 0
+End Function
+
+' Dias de demora: de a+1 hasta b, sin domingos ni feriados (copia de diasHabiles en js/util.js).
+Private Function DiasHabiles(ByVal a As String, ByVal b As String) As Long
+    Dim total As Long, i As Long, n As Long, f As Date
+    total = Dias(a, b)
+    If total <= 0 Or total >= 100000 Then DiasHabiles = total: Exit Function
+    For i = 1 To total
+        f = FechaDe(a) + i
+        If Weekday(f, vbSunday) <> 1 And Not EsFeriado(Format$(f, "yyyy-mm-dd")) Then n = n + 1
+    Next
+    DiasHabiles = n
 End Function
 
 Private Function SumarDias(ByVal s As String, ByVal n As Long) As String

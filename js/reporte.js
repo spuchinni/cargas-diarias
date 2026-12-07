@@ -3,7 +3,7 @@
 // Sin DOM ni Firebase: se usa igual en el navegador y en Node.
 import { cruzar, ESTADOS, LIMITE_HS } from './cruce.js';
 import { LUGARES_FIJOS, TIPOS } from './semilla.js';
-import { dias } from './util.js';
+import { dias, diasHabiles } from './util.js';
 
 export const claveTramo = (v, t) => v.id + ':' + t.id;
 
@@ -31,7 +31,7 @@ export function calcularCruce(viajes, recs, cat, hoyStr) {
     if (!r?.fecha || !t) continue;
     const k = claveTramo(v, t), p = c.porCarga[k];
     if (p && ['visado', 'demora'].includes(p.estado)) continue;
-    const d = Math.max(0, dias(desdeCuando(t), r.fecha));
+    const d = Math.max(0, diasHabiles(desdeCuando(t), r.fecha));
     c.porCarga[k] = { estado: d * 24 <= LIMITE_HS ? 'visado' : 'demora', dias: d, via: 'manual',
       recepciones: [{ embarque: r.hr || 's/n', fecha: r.fecha }], por: r.por };
   }
