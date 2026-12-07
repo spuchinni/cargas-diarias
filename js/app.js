@@ -37,7 +37,8 @@ const visibles = l => (l || []).filter(x => !x.oculto).sort(porNombre);
 const plata = n => n == null ? '' : '$ ' + Math.round(n).toLocaleString('es-AR');
 // Íconos de línea para los botones (toman el color del texto).
 const ico = d => `<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
-const ICO = { mas: ico('<path d="M12 5v14M5 12h14"/>'), lapiz: ico('<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>'), ok: ico('<path d="M20 6 9 17l-5-5"/>') };
+const ICO = { mas: ico('<path d="M12 5v14M5 12h14"/>'), lapiz: ico('<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>'), ok: ico('<path d="M20 6 9 17l-5-5"/>'),
+  ojo: ico('<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>') };
 const ayer = () => sumarDias(hoy(), -1);
 const hace = f => { const d = dias(f, hoy()); return d <= 0 ? 'hoy' : d === 1 ? 'ayer' : `hace ${d} días`; };
 const iniciales = s => (s || '?').split(/\s+/).filter(Boolean).slice(0, 2).map(p => p[0]).join('');
@@ -805,7 +806,7 @@ function pantallaViajes() {
         <td data-t="Observación" class="acl">${h(x.tramo.aclaracion)}</td>
         <td data-t="Visado">${celdaEstado(x.id)}</td>
         <td data-t="Cargó">${h(x.viaje.usuario?.nombre)}</td>
-        <td class="acciones">${esRobot() ? '' : (puedeEntregar(x.viaje, x.tramo) ? botonEntregar(x.viaje, x.tramo) + '<br>' : '') + `<a class="link" href="#detalle?id=${encodeURIComponent(x.viaje.id)}">Ver</a> · <a class="link" href="#viaje?id=${encodeURIComponent(x.viaje.id)}">Editar</a>`}</td>
+        <td class="acciones">${esRobot() ? '' : (puedeEntregar(x.viaje, x.tramo) ? botonEntregar(x.viaje, x.tramo) + '<br>' : '') + `<span class="mini-acc"><a class="boton mini" href="#detalle?id=${encodeURIComponent(x.viaje.id)}" title="Ver el viaje">${ICO.ojo} Ver</a><a class="boton mini editar" href="#viaje?id=${encodeURIComponent(x.viaje.id)}" title="Editar el viaje">${ICO.lapiz} Editar</a></span>`}</td>
       </tr>`).join('')}</tbody></table></div>` : '<p class="vacio">No hay viajes con esos filtros.</p>'}
   </section>`;
   const fF = $('#fFiltro');

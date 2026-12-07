@@ -148,6 +148,13 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 td.centro { text-align: center; }
 td.acl { max-width: 260px; color: var(--suave); }
 td.acciones { white-space: nowrap; }
+.mini-acc { display: inline-flex; gap: 6px; }
+.boton.mini { display: inline-flex; align-items: center; gap: 5px; padding: 5px 10px; font-size: .82rem; font-weight: 600; border-radius: 7px;
+  transition: background .15s, filter .15s; }
+.boton.mini svg { width: 14px; height: 14px; }
+.boton.mini:hover { background: var(--marca2); }
+.boton.mini.editar:hover { background: var(--marca); filter: brightness(1.12); }
+.boton.mini:focus-visible { outline: 2px solid var(--marca); outline-offset: 2px; }
 tr.total td { font-weight: 700; border-top: 2px solid var(--borde); }
 table.editable input, table.editable select { margin: 0; padding: 6px 8px; }
 .tag { font-size: .72rem; background: var(--marca2); color: var(--marca); padding: 1px 6px; border-radius: 4px; white-space: nowrap; font-weight: 600; }
