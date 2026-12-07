@@ -491,9 +491,9 @@ function pantallaDetalle() {
           <td class="acciones">${puedeEntregar(v, t) && !esRobot() ? botonEntregar(v, t) : ''}</td></tr>`;
         }).join('')}</tbody></table></div>
       <div class="vc-acciones det-acciones">
-        ${abierto ? `<a class="boton" href="#viaje?sigue=${encodeURIComponent(v.id)}">➕ Sigue viaje (agregar tramo)</a>` : ''}
-        ${esRobot() ? '' : `<a class="boton" href="#viaje?id=${encodeURIComponent(v.id)}">✏️ Editar</a>`}
-        ${abierto ? `<button class="boton cerrar" data-id="${h(v.id)}">✅ Cerrar viaje</button>` : ''}
+        ${abierto ? `<a class="boton" href="#viaje?sigue=${encodeURIComponent(v.id)}"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg> Sigue viaje (agregar tramo)</a>` : ''}
+        ${esRobot() ? '' : `<a class="boton editar" href="#viaje?id=${encodeURIComponent(v.id)}"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg> Editar</a>`}
+        ${abierto ? `<button class="boton cerrar" data-id="${h(v.id)}"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg> Cerrar viaje</button>` : ''}
       </div>
     </section>`;
   }
