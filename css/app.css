@@ -162,7 +162,7 @@ tr.total td { font-weight: 700; border-top: 2px solid var(--borde); }
 table.editable input, table.editable select { margin: 0; padding: 6px 8px; }
 .tag { font-size: .72rem; background: var(--marca2); color: var(--marca); padding: 1px 6px; border-radius: 4px; white-space: nowrap; font-weight: 600; }
 .tag.t-tercero { background: var(--gris2); color: var(--suave); }
-.estado { display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: .8rem; font-weight: 600; white-space: nowrap; background: var(--gris2); }
+.estado { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 6px; font-size: .8rem; font-weight: 600; white-space: nowrap; background: var(--gris2); }
 .e-visado { background: var(--ok2); color: var(--ok); }
 .e-demora, .e-demorado { background: var(--nar2); color: var(--nar); }
 .e-sinrecepcion { background: var(--mal2); color: var(--mal); }
@@ -378,3 +378,6 @@ h1 > svg, h2 > svg, .soltar > svg { width: 1em; height: 1em; vertical-align: -.1
 .vacio-grande span svg { width: 40px; height: 40px; color: var(--marca); }
 .primario svg, .boton svg { vertical-align: -.15em; }
 .primario.nuevo, #masTramo, .primario:has(> svg), .boton.chico:has(> svg) { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+
+.estado svg, .chip svg { width: 14px; height: 14px; flex: none; }
+.chip svg { vertical-align: -.15em; }
