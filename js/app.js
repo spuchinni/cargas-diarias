@@ -550,14 +550,14 @@ const filaLugar = (id, quitar) => `<div class="conboton">${htmlCombo('lugares', 
 function campoLugares(campo, ids) {
   const vals = ids.length ? ids : [''];
   return `<div class="lugares" data-campo="${campo}">${vals.map((id, i) => filaLugar(id, i > 0)).join('')}
-    <button type="button" class="link otro-lugar">+ otro ${campo === 'origenes' ? 'lugar de carga' : 'destino'}</button></div>`;
+    <button type="button" class="boton mini sutil otro-lugar">${ICO.mas} otro ${campo === 'origenes' ? 'lugar de carga' : 'destino'}</button></div>`;
 }
 
 function htmlTramo(t, n, total, tipo) {
   const resumen = `${fechaAr(t.fecha).slice(0, 5)} · ${lugares(t.origenes) || '¿origen?'} → ${lugares(t.destinos) || '¿destino?'}`;
   return `<details class="tramo" data-tid="${h(t.id)}" ${n === total - 1 ? 'open' : ''}>
     <summary><b>Tramo ${n + 1}</b>${n ? ' · sigue viaje' : ''} <span class="res">${h(resumen)}</span></summary>
-    ${total > 1 ? '<button type="button" class="link quitar">Quitar tramo</button>' : ''}
+    ${total > 1 ? `<button type="button" class="boton mini peligro quitar">${ICO.tacho} Quitar tramo</button>` : ''}
     <div class="fila3">
       <label>Fecha de carga <input type="date" name="fecha" value="${h(t.fecha)}" max="${sumarDias(hoy(), 1)}"></label>
       <div class="campo"><span class="etq">Origen <small>(dónde carga)</small></span>${campoLugares('origenes', t.origenes || [])}</div>
@@ -918,7 +918,7 @@ function tablaCruce(l) {
         <td data-t="Viaje">${x ? `<b>${h(fletero(x.fletero))}</b> · ${fechaAr(x.fecha).slice(0, 5)}<small class="det">${h(lugares(x.tramo.origenes))} → ${h(lugares(x.tramo.destinos))}${p.via === 'fletero' ? ' <span class="nota" title="Cruzado por transporte y fecha (sin N° de embarque)">≈</span>' : ''}</small>` : '<span class="alerta">Sin viaje registrado</span>'}</td>
         <td data-t="Estado">${x && ESTADOS[p.estado] ? `<span class="estado e-${p.estado}">${ESTADOS[p.estado].ico} ${ESTADOS[p.estado].txt}</span>` : ''}</td>
         ${fac === null ? '' : `<td data-t="Factura">${fac}</td>`}
-        <td class="acciones">${x && !esRobot() ? `<a class="link" href="#viaje?id=${encodeURIComponent(x.viaje.id)}">Ver viaje</a>` : ''}</td></tr>`;
+        <td class="acciones">${x && !esRobot() ? `<a class="boton mini" href="#viaje?id=${encodeURIComponent(x.viaje.id)}">${ICO.ojo} Ver viaje</a>` : ''}</td></tr>`;
     }).join('') + '</tbody></table></div>';
 }
 
