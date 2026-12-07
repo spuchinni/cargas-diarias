@@ -952,10 +952,21 @@ End Function
 Private Sub HojaHRRecibidas(ByVal wb As Workbook, ByVal datos As Variant, ByVal ctx As Object, ByVal porCarga As Object)
     Dim ws As Worksheet, salida() As Variant, f As Variant, c As Long, i As Long, nF As Long, nC As Long, cFe As Long, cEm As Long
     Dim fe As String, emb As String, filas As Collection
+    Dim manuales As New Collection, k As Variant, p As Object, rr As Object, x As Object, cFl As Long, cVa As Long
     nF = UBound(datos, 1): nC = UBound(datos, 2)
     cFe = Columna(datos, Array("FECHA")): cEm = Columna(datos, Array("EMBARQUE", "HM"))
+    cFl = Columna(datos, Array("FLETERO", "TRANSPORTE")): cVa = Columna(datos, Array("VALOR"))
     Set filas = FilasDesde(datos, cFe, ctx("desdeHR"))  ' solo las HR desde desdeHR (sin la fila TOTAL)
-    ReDim salida(1 To filas.Count + 1, 1 To nC + 7)
+    ' viajes cerrados a mano ("Cerrar viaje") que todavia no estan en la planilla del sistema: van al final, con el valor pendiente
+    For Each k In porCarga.Keys
+        Set p = porCarga(k)
+        If Txt(p, "via") = "manual" And ctx("tramos").Exists(k) Then
+            If p("recepciones").Count > 0 Then
+                If Txt(p("recepciones")(1), "fecha") >= ctx("desdeHR") Then manuales.Add k
+            End If
+        End If
+    Next
+    ReDim salida(1 To filas.Count + manuales.Count + 1, 1 To nC + 7)
     For c = 1 To nC: salida(1, c) = datos(1, c): Next
     salida(1, nC + 1) = "TRANSPORTE (APP)": salida(1, nC + 2) = "FECHA CARGA": salida(1, nC + 3) = "TRAMO (APP)": salida(1, nC + 4) = "ESTADO (APP)"
     salida(1, nC + 5) = "FACTURA": salida(1, nC + 6) = "NETO FACTURA": salida(1, nC + 7) = "DIFERENCIA (NETO - HR)"
@@ -969,6 +980,19 @@ Private Sub HojaHRRecibidas(ByVal wb As Workbook, ByVal datos As Variant, ByVal 
             DatosViaje salida, i, nC + 1, Replace(Norm(emb), " ", "-"), fe, ctx, porCarga, True
             DatosFactura salida, i, nC + 5, Replace(Norm(emb), " ", "-"), ctx
         End If
+    Next
+    For Each k In manuales
+        i = i + 1
+        Set p = porCarga(k): Set rr = p("recepciones")(1): Set x = ctx("tramos")(k)
+        If cFe > 0 Then salida(i, cFe) = AFechaExcel(Txt(rr, "fecha"))
+        If cEm > 0 Then salida(i, cEm) = Txt(rr, "embarque")
+        If cFl > 0 Then salida(i, cFl) = Nombre(ctx("nomF"), Txt(x("viaje"), "fletero"))
+        If cVa > 0 Then salida(i, cVa) = "Pendiente (falta en la planilla del sistema)"
+        salida(i, nC + 1) = Nombre(ctx("nomF"), Txt(x("viaje"), "fletero"))
+        salida(i, nC + 2) = AFechaExcel(x("fecha"))
+        salida(i, nC + 3) = Unir(ctx("nomL"), Lista(x("tramo"), "origenes")) & " -> " & Unir(ctx("nomL"), Lista(x("tramo"), "destinos"))
+        salida(i, nC + 4) = TextoEstado(Txt(p, "estado")) & " (cerrado a mano)"
+        salida(i, nC + 5) = "Pendiente"
     Next
     Set ws = wb.Worksheets.Add(After:=wb.Worksheets("Viajes"))      ' orden: Viajes, HR recibidas, Detalle, HR sin viaje
     ws.Name = "HR recibidas"
