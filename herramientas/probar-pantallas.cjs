@@ -92,7 +92,7 @@ const BASE = 'http://app.local/?demo';
   await p.goto(BASE + '#inicio'); await p.waitForSelector('.kpis');
   // Cerrar viaje (recepción en ADA a mano) del viaje en ruta de Yaya
   await p.click('.kpi.k-ruta'); await p.hover('.vcard'); await p.click('.vcard .cerrar');
-  await p.waitForSelector('#dlg[open]'); await p.fill('#fCerrar [name=fecha]', '2026-12-01');
+  await p.waitForSelector('#dlg[open]');
   console.log('N° de HR al cerrar (sale del embarque):', await p.inputValue('#fCerrar [name=hr]'));
   await foto('6b-cerrar', false);
   await p.click('#fCerrar .primario'); await p.waitForTimeout(400);
