@@ -443,6 +443,10 @@ Private Function TramosPlanos(ByVal viajes As Collection) As Collection
                 x("n") = n: x("fecha") = Txt(t, "fecha"): x("fletero") = Txt(v, "fletero")
                 Set x("destinos") = Lista(t, "destinos")
                 x("embarque") = Txt(t, "embarque")
+                ' el ultimo tramo, si no tiene N de embarque, usa el N de HR que se puso al cerrar el viaje
+                If Len(x("embarque")) = 0 And n = v("tramos").Count - 1 Then
+                    If Not Obj(v, "recepcion") Is Nothing Then x("embarque") = Txt(v("recepcion"), "hr")
+                End If
                 x("creada") = Num(v, "creada") + n
                 res.Add x
                 n = n + 1
@@ -467,7 +471,7 @@ Private Function CalcularCruce(ByVal viajes As Collection, ByVal recsIn As Colle
     Dim cargas As Collection, aCruzar() As Object, nA As Long, c As Variant, ds As Collection, todoNo As Boolean, dd As Variant
     Dim i As Long, j As Long, tmp As Object, d As Long, md As Long, mejor As Object, ok As Boolean, p As Object
     Dim res As Object, sob As New Collection, v As Variant, t As Object, rec As Object, e As Object
-    Dim fuera As New Collection
+    Dim fuera As New Collection, reales As Object
 
     Set destCruza = NuevoDict()
     For Each l In TodosLugares(lugaresCol)
@@ -615,11 +619,19 @@ Private Function CalcularCruce(ByVal viajes As Collection, ByVal recsIn As Colle
                 End If
                 If ok Then
                     d = DiasHabiles(DesdeCuando(t), Txt(rec, "fecha")): If d < 0 Then d = 0
-                    Set p = NuevoDict()
-                    p("estado") = IIf(d * 24 <= LIMITE_HS, "visado", "demora"): p("dias") = d: p("via") = "manual"
-                    Set p("recepciones") = New Collection
-                    Set rr = NuevoDict(): rr("embarque") = IIf(Len(Txt(rec, "hr")) > 0, Txt(rec, "hr"), "s/n"): rr("fecha") = Txt(rec, "fecha")
-                    p("recepciones").Add rr
+                    ' si ya cruzo con una HR de la planilla (p. ej. un tramo que no va a ADA), se queda con esa HR
+                    Set reales = Nothing
+                    If porCarga.Exists(Txt(v, "id") & ":" & Txt(t, "id")) Then
+                        Set p = porCarga(Txt(v, "id") & ":" & Txt(t, "id"))
+                        If p("recepciones").Count > 0 Then Set reales = p
+                    End If
+                    If reales Is Nothing Then
+                        Set p = NuevoDict(): p("via") = "manual"
+                        Set p("recepciones") = New Collection
+                        Set rr = NuevoDict(): rr("embarque") = IIf(Len(Txt(rec, "hr")) > 0, Txt(rec, "hr"), "s/n"): rr("fecha") = Txt(rec, "fecha")
+                        p("recepciones").Add rr
+                    End If
+                    p("estado") = IIf(d * 24 <= LIMITE_HS, "visado", "demora"): p("dias") = d
                     Set porCarga(Txt(v, "id") & ":" & Txt(t, "id")) = p
                 End If
             End If

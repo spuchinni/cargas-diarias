@@ -794,7 +794,7 @@ function celdaEstado(id, sinQuien) {
     det = p.recepciones.map(r => `HR ${h(r.embarque)} · ${fechaAr(r.fecha)}`).join('<br>') +
       (p.dias > 0 ? ` · ${p.dias} día${p.dias > 1 ? 's' : ''}` : '') +
       (p.via === 'fletero' ? ' <span class="nota" title="Cruzado por transporte y fecha (sin N° de embarque)">≈</span>' : '') +
-      (p.via === 'manual' ? `<br><span class="nota">Cerrado a mano${p.por && !sinQuien ? ' por ' + h(p.por) : ''}</span>` : '') +
+      (p.via === 'manual' || p.manual ? `<br><span class="nota">Cerrado a mano${p.por && !sinQuien ? ' por ' + h(p.por) : ''}</span>` : '') +
       (p.otroFletero ? '<br><span class="alerta">La HR dice otro transporte</span>' : '');
   } else if (['demorado', 'sinrecepcion'].includes(p.estado)) det = `${p.dias} días sin recepción`;
   if (p.entrega) det = `El ${fechaAr(p.entrega.fecha)}${p.dias > 0 ? ` · ${p.dias} día${p.dias > 1 ? 's' : ''}` : ''}` +

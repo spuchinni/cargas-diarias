@@ -11,7 +11,8 @@ export const claveTramo = (v, t) => v.id + ':' + t.id;
 export function tramosPlanos(viajes) {
   return viajes.flatMap(v => (v.tramos || []).map((t, n) => ({
     id: claveTramo(v, t), viaje: v, tramo: t, n, fecha: t.fecha, fletero: v.fletero,
-    destinos: t.destinos, embarque: t.embarque, creada: (v.creada || 0) + n,
+    // el último tramo, si no tiene N° de embarque, usa el N° de HR que se puso al cerrar el viaje
+    destinos: t.destinos, embarque: t.embarque || (n === v.tramos.length - 1 ? v.recepcion?.hr || '' : ''), creada: (v.creada || 0) + n,
   })));
 }
 
@@ -32,8 +33,10 @@ export function calcularCruce(viajes, recs, cat, hoyStr) {
     const k = claveTramo(v, t), p = c.porCarga[k];
     if (p && ['visado', 'demora'].includes(p.estado)) continue;
     const d = Math.max(0, diasHabiles(desdeCuando(t), r.fecha));
-    c.porCarga[k] = { estado: d * 24 <= LIMITE_HS ? 'visado' : 'demora', dias: d, via: 'manual',
-      recepciones: [{ embarque: r.hr || 's/n', fecha: r.fecha }], por: r.por };
+    // si ya cruzó con una HR de la planilla (p. ej. un tramo que no va a ADA), se queda con esa HR
+    const reales = p?.recepciones?.length ? p.recepciones : null;
+    c.porCarga[k] = { estado: d * 24 <= LIMITE_HS ? 'visado' : 'demora', dias: d, via: reales ? p.via : 'manual', manual: true,
+      recepciones: reales || [{ embarque: r.hr || 's/n', fecha: r.fecha }], por: r.por };
   }
   for (const v of viajes) for (const t of v.tramos || []) {
     if (!t.entrega?.fecha) continue;
