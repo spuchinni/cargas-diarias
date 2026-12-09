@@ -979,6 +979,12 @@ Private Sub HojaHRRecibidas(ByVal wb As Workbook, ByVal datos As Variant, ByVal 
         If Len(emb) > 0 Then
             DatosViaje salida, i, nC + 1, Replace(Norm(emb), " ", "-"), fe, ctx, porCarga, True
             DatosFactura salida, i, nC + 5, Replace(Norm(emb), " ", "-"), ctx
+            ' HR cargada a mano en el sistema (sin transporte): si cruzo con un viaje, va el transporte de la app
+            If cFl > 0 Then
+                If UCase$(Trim$(CStr(salida(i, cFl) & ""))) = "SIN TRANSPORTE" And Len(CStr(salida(i, nC + 3) & "")) > 0 Then
+                    salida(i, cFl) = salida(i, nC + 1)
+                End If
+            End If
         End If
     Next
     For Each k In manuales
