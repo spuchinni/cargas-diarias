@@ -55,27 +55,35 @@ if (temporada) {
   // muérdagos colgando de la barra
   const MUERDAGO='<svg viewBox="0 0 70 60" width="58" height="50"><path d="M35 0v14" stroke="#8b5a2b" stroke-width="2"/><path d="M35 14c-10-6-22-4-30 6 10 4 22 4 30-6z" fill="#2e8b57"/><path d="M35 14c10-6 22-4 30 6-10 4-22 4-30-6z" fill="#3aa864"/><path d="M35 16c-8 4-14 14-14 26 9-4 14-14 14-26z" fill="#267a4a"/><path d="M35 16c8 4 14 14 14 26-9-4-14-14-14-26z" fill="#2e8b57"/><path d="M35 12c-6-6-14-8-14-2 0 4 8 4 14 2zm0 0c6-6 14-8 14-2 0 4-8 4-14 2z" fill="#d42a2a"/><path d="M33 13l-5 12 4-1 2 3zm4 0l5 12-4-1-2 3z" fill="#b71c1c"/><circle cx="31" cy="22" r="3.6" fill="#f4f4f4" stroke="#ddd"/><circle cx="38" cy="21" r="3.6" fill="#f4f4f4" stroke="#ddd"/><circle cx="35" cy="26" r="3.6" fill="#f4f4f4" stroke="#ddd"/></svg>';
   for(const lado of ['izq','der']){const m=document.createElement('div');m.className='muerdago '+lado;m.setAttribute('aria-hidden','true');m.innerHTML=MUERDAGO;BARRA.appendChild(m)}
-  const TRINEO='<svg viewBox="0 0 300 90" width="260" height="78"><g fill="#7a4a24"><g transform="matrix(-1 0 0 1 96 0)"><g class="ren"><ellipse cx="40" cy="48" rx="20" ry="9"/><path d="M24 50l-6 16M30 52l-2 15M50 52l4 15M56 50l8 14" stroke="#7a4a24" stroke-width="3"/><path d="M58 44l10-12 6 2-6 12z"/><path d="M68 32l-4-12M68 32l6-10M64 24l-6-4M72 24l6-6" stroke="#5a3519" stroke-width="2.4" fill="none"/><circle cx="76" cy="35" r="2.6" fill="#ff3b3b"/></g></g><g transform="translate(70 4)"><g transform="matrix(-1 0 0 1 96 0)"><g class="ren"><ellipse cx="40" cy="48" rx="20" ry="9"/><path d="M24 50l-6 16M30 52l-2 15M50 52l4 15M56 50l8 14" stroke="#7a4a24" stroke-width="3"/><path d="M58 44l10-12 6 2-6 12z"/><path d="M68 32l-4-12M68 32l6-10M64 24l-6-4M72 24l6-6" stroke="#5a3519" stroke-width="2.4" fill="none"/></g></g></g></g><path d="M150 54 C160 46 175 52 190 56" stroke="#c9a227" stroke-width="1.6" fill="none"/><path d="M190 40h70c6 0 10 4 8 12l-4 14h-66c-8 0-12-6-10-14z" fill="#c62828"/><path d="M272 74h-86c-8 0-12-4-12-10" stroke="#e0b030" stroke-width="3.5" fill="none"/><path d="M196 66l-4 8M256 66l2 8" stroke="#e0b030" stroke-width="3"/><path d="M236 40c-4-14 4-22 14-22s16 8 14 22z" fill="#d32f2f"/><circle cx="246" cy="20" r="7" fill="#f7d1b5"/><path d="M238 22c0 10 6 16 8 16s8-6 8-16c-4 4-12 4-16 0z" fill="#fff"/><path d="M237 16c2-10 14-12 20-4l10 6-4 3c-6-4-14-6-26-5z" fill="#d32f2f"/><circle cx="268" cy="21" r="3.2" fill="#fff"/><rect x="236" y="14" width="22" height="4" rx="2" fill="#fff"/><path d="M262 30c8-4 14-2 16 4l-4 8-12-4z" fill="#8d6e63"/></svg>';
   // Papá Noel cruza la pantalla en cualquier sentido y a cualquier altura; a veces, estrellas fugaces (también para cualquier lado).
-  // Si se lo toca, tira regalos.
+  // Flota y galopa, la nariz de Rudolph titila y deja una estela de brillitos. Si se lo toca, tira regalos de la bolsa.
   const azar=(a,b)=>a+Math.random()*(b-a);
-  const COLORES=['#d42a2a','#1f7a4d','#215096','#e08a00','#8e44ad'];
-  const REGALO=c=>`<svg viewBox="0 0 24 24" width="24" height="24"><path d="M12 6c-3-5-8-4-6-1 1 1 4 1 6 1zm0 0c3-5 8-4 6-1-1 1-4 1-6 1z" fill="none" stroke="#ffd54f" stroke-width="1.8"/><rect x="2" y="10" width="20" height="12" rx="1.5" fill="${c}"/><rect x="1" y="6" width="22" height="5" rx="1.5" fill="${c}"/><rect x="10.5" y="6" width="3" height="16" fill="#ffd54f"/></svg>`;
-  const regalos=(x,y)=>{for(let i=0;i<7;i++){const g=document.createElement('div');g.className='regalo';g.setAttribute('aria-hidden','true');
-      g.innerHTML=REGALO(COLORES[i%COLORES.length]);g.style.left=x-12+'px';g.style.top=y-12+'px';document.body.appendChild(g);
-      const dx=azar(-160,160),sube=azar(40,110),cae=innerHeight-y+40,gira=azar(-540,540);
-      g.animate([{transform:'translate(0,0) rotate(0) scale(.6)'},{transform:`translate(${dx*.35}px,${-sube}px) rotate(${gira*.3}deg) scale(1)`,offset:.25},
-        {transform:`translate(${dx}px,${cae}px) rotate(${gira}deg) scale(1)`}],{duration:azar(1500,2400),easing:'cubic-bezier(.3,0,.8,.6)',delay:i*60,fill:'forwards'})
+  const TRINEO='<div class="giro"><div class="cuerpo"><img src="img/santa.webp" alt="" draggable="false"><i class="nariz"></i></div></div>';
+  // regalos como los del trineo: caja, tapa, cinta y moño
+  const PAPELES=[['#e8b730','#c62828'],['#2bb3a8','#f2c94c'],['#8e44ad','#f2c94c'],['#2e8b57','#d42a2a'],['#d42a2a','#f2c94c'],['#3a6fd8','#ffffff']];
+  const REGALO=([c,k])=>`<svg viewBox="0 0 32 34" width="30" height="32"><path d="M16 9c-4-7-11-6-9-1 1 2 6 2 9 1z" fill="${k}" stroke="#0002"/><path d="M16 9c4-7 11-6 9-1-1 2-6 2-9 1z" fill="${k}" stroke="#0002"/><rect x="4" y="14" width="24" height="18" rx="1.5" fill="${c}"/><rect x="16" y="14" width="12" height="18" fill="#0000001f"/><rect x="2" y="9" width="28" height="6" rx="1.5" fill="${c}" stroke="#0002"/><rect x="14" y="9" width="4" height="23" fill="${k}"/><circle cx="16" cy="9" r="2.4" fill="${k}" stroke="#0003"/></svg>`;
+  const BASTON='<svg viewBox="0 0 20 34" width="18" height="32"><path d="M6 32V10a5 5 0 0 1 10 0v3" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round"/><path d="M6 32V10a5 5 0 0 1 10 0v3" fill="none" stroke="#d42a2a" stroke-width="5" stroke-linecap="round" stroke-dasharray="3 3"/></svg>';
+  const regalos=(x,y)=>{for(let i=0;i<8;i++){const g=document.createElement('div');g.className='regalo';g.setAttribute('aria-hidden','true');
+      g.innerHTML=i===7?BASTON:REGALO(PAPELES[(i+Math.floor(Math.random()*6))%PAPELES.length]);g.style.left=x-15+'px';g.style.top=y-16+'px';document.body.appendChild(g);
+      const dx=azar(-170,170),sube=azar(50,130),cae=innerHeight-y+50,gira=azar(-480,480),esc=azar(.8,1.25);
+      g.animate([{transform:'translate(0,0) rotate(0) scale(.3)'},{transform:`translate(${dx*.35}px,${-sube}px) rotate(${gira*.3}deg) scale(${esc})`,offset:.25},
+        {transform:`translate(${dx}px,${cae}px) rotate(${gira}deg) scale(${esc})`}],{duration:azar(1600,2500),easing:'cubic-bezier(.3,0,.8,.6)',delay:i*70,fill:'forwards'})
         .onfinish=()=>g.remove()}};
+  const chispa=(x,y)=>{const c=document.createElement('i');c.className='chispa';c.textContent=Math.random()<.6?'✦':'•';
+    c.style.left=x+'px';c.style.top=y+'px';c.style.fontSize=azar(8,16)+'px';document.body.appendChild(c);
+    c.animate([{opacity:1,transform:'translate(-50%,-50%) scale(1)'},{opacity:0,transform:`translate(calc(-50% + ${azar(-14,14)}px),calc(-50% + ${azar(10,34)}px)) scale(.3)`}],
+      {duration:azar(700,1200),easing:'ease-out',fill:'forwards'}).onfinish=()=>c.remove()};
   const trineo=()=>{const t=document.createElement('div');t.className='trineo';t.title='¡Tocame!';t.innerHTML=TRINEO;
-    const der=Math.random()<.5,w=innerWidth<=800?190:270,H=innerHeight,alto=innerWidth<=800?60:80;
-    if(der)t.classList.add('der');                                   // va de izquierda a derecha: el trineo mira para el otro lado
-    const x0=der?-w:innerWidth,x1=der?innerWidth:-w,y0=azar(60,H-alto),y1=azar(60,H-alto),pasos=5,kf=[];
-    for(let i=0;i<=pasos;i++){const f=i/pasos,y=y0+(y1-y0)*f+(i&&i<pasos?azar(-60,60):0);
+    const der=Math.random()<.5,chico=innerWidth<=800,w=chico?200:300,alto=Math.round(w*.436),H=innerHeight;
+    if(!der)t.classList.add('izq');                                  // la imagen mira a la derecha: si va para la izquierda, se da vuelta
+    const x0=der?-w:innerWidth,x1=der?innerWidth:-w,y0=azar(50,H-alto-10),y1=azar(50,H-alto-10),pasos=6,kf=[];
+    for(let i=0;i<=pasos;i++){const f=i/pasos,y=y0+(y1-y0)*f+(i&&i<pasos?azar(-70,70):0);
       kf.push({transform:`translate(${x0+(x1-x0)*f}px,${Math.max(40,Math.min(H-alto,y))}px)`})}
-    t.addEventListener('pointerdown',e=>{e.preventDefault();regalos(e.clientX,e.clientY)});
+    const bolsa=()=>{const r=t.getBoundingClientRect();return[der?r.left+r.width*.15:r.right-r.width*.15,r.top+r.height*.2]};
+    t.addEventListener('pointerdown',e=>{e.preventDefault();regalos(...bolsa())});
     document.body.appendChild(t);
-    t.animate(kf,{duration:azar(9000,14000),easing:'linear',fill:'forwards'}).onfinish=()=>t.remove()};
+    const estela=setInterval(()=>{const r=t.getBoundingClientRect();chispa(der?r.left+r.width*.06:r.right-r.width*.06,r.top+r.height*azar(.6,.9))},70);
+    t.animate(kf,{duration:azar(10000,15000),easing:'linear',fill:'forwards'}).onfinish=()=>{clearInterval(estela);t.remove()}};
   const fugaces=()=>{const s=Math.random()<.5?1:-1;                 // 1: hacia la izquierda; -1: hacia la derecha
     for(let i=0;i<3;i++){const e=document.createElement('div');e.className='fugaz';e.setAttribute('aria-hidden','true');e.style.setProperty('--s',s);
       e.style.left=(s>0?25+Math.random()*70:5+Math.random()*60)+'vw';e.style.top=(40+Math.random()*innerHeight*.4)+'px';e.style.animationDelay=(i*0.7+Math.random()*.4)+'s';
