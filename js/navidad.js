@@ -84,5 +84,15 @@ if (temporada) {
     if(!document.body.classList.contains('navidad')||document.hidden||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
     Math.random()<.7?trineo():fugaces()};
   setTimeout(()=>{if(document.body.classList.contains('navidad'))trineo();setTimeout(vuelo,azar(25000,50000))},4000);
+  // Arbolito con regalos y tarjeta de ADA en la esquina de abajo a la derecha
+  const ARBOL='<svg viewBox="0 0 120 140" width="120" height="140"><rect x="53" y="112" width="14" height="16" fill="#7a4a24"/><path d="M60 20 20 70h16L14 100h20L6 122h108L86 100h20L84 70h16z" fill="#1f7a4d"/><path d="M60 20 40 46h40z" fill="#2e8b57"/><path d="M30 68q30 14 60 0M24 98q36 16 72 0" stroke="#ffd54f" stroke-width="2.4" fill="none"/>'
+    +[[48,58,'#ff3b3b'],[72,62,'#38bdf8'],[40,86,'#ffc400'],[62,90,'#ff3b3b'],[84,84,'#22c55e'],[30,112,'#38bdf8'],[52,116,'#ffc400'],[76,114,'#ff3b3b'],[96,110,'#ffc400']].map(([x,y,c],i)=>`<circle class="foco" style="animation-delay:${i*.25}s" cx="${x}" cy="${y}" r="3.6" fill="${c}"/>`).join('')
+    +'<path class="astro" d="M60 4l4 9 10 1-8 6 3 10-9-6-9 6 3-10-8-6 10-1z" fill="#ffd54f"/>'
+    +'<rect x="8" y="118" width="26" height="20" rx="2" fill="#d42a2a"/><rect x="19" y="118" width="4" height="20" fill="#ffd54f"/><rect x="6" y="114" width="30" height="6" rx="2" fill="#e53935"/>'
+    +'<rect x="84" y="122" width="22" height="16" rx="2" fill="#215096"/><rect x="93" y="122" width="4" height="16" fill="#fff"/><rect x="82" y="118" width="26" height="6" rx="2" fill="#2a63b8"/>'
+    +'<rect x="38" y="126" width="16" height="12" rx="2" fill="#8e44ad"/><rect x="44" y="126" width="3" height="12" fill="#ffd54f"/></svg>';
+  const esq=document.createElement('div');esq.className='esquina';esq.setAttribute('aria-hidden','true');
+  esq.innerHTML=ARBOL+'<div class="tarjeta-ada"><b>ADA</b><span>¡Felices fiestas!</span><small>y próspero año nuevo</small></div>';
+  document.body.appendChild(esq);
   aplicar(!leer());
 }

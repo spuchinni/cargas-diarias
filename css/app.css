@@ -413,3 +413,14 @@ body.navidad .muerdago.izq{left:22%}body.navidad .muerdago.der{right:22%;animati
 @keyframes fugaz{0%{opacity:0;transform:scaleX(var(--s,1)) rotate(-25deg) translateX(0)}10%{opacity:1}100%{opacity:0;transform:scaleX(var(--s,1)) rotate(-25deg) translateX(-420px)}}
 @media(max-width:800px){body.navidad .muerdago.izq{left:6%}body.navidad .muerdago.der{right:6%}.trineo svg{width:180px;height:54px}}
 @media (prefers-reduced-motion: reduce) { body.navidad .luces i, body.navidad .muerdago { animation: none; } }
+.esquina{display:none}
+body.navidad .esquina{display:flex;align-items:flex-end;position:fixed;right:10px;bottom:6px;z-index:5;pointer-events:none;line-height:0;filter:drop-shadow(0 3px 5px rgba(0,0,0,.18))}
+.esquina .foco{animation:titila 1.6s infinite alternate}
+.esquina .astro{transform-origin:60px 17px;animation:brilla 2s ease-in-out infinite alternate}
+@keyframes brilla{to{transform:scale(1.18);filter:drop-shadow(0 0 4px #ffd54f)}}
+.tarjeta-ada{order:-1;margin:0 -14px 10px 0;transform:rotate(-8deg);background:#fff;border:2px solid #c62828;border-radius:8px;padding:8px 12px;line-height:1.15;text-align:center;display:flex;flex-direction:column;gap:2px;font-family:inherit;box-shadow:0 2px 6px rgba(0,0,0,.15)}
+.tarjeta-ada b{color:#215096;font-size:20px;font-weight:900;letter-spacing:2px}
+.tarjeta-ada span{color:#c62828;font-size:13px;font-weight:800}
+.tarjeta-ada small{color:#555;font-size:10px}
+@media(max-width:800px){body.navidad .esquina{transform:scale(.6);transform-origin:100% 100%;right:4px;bottom:2px}}
+@media print{.esquina{display:none!important}}
