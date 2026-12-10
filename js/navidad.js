@@ -54,7 +54,7 @@ if (temporada) {
   // Papá Noel cruza la pantalla en cualquier sentido y a cualquier altura; a veces, estrellas fugaces (también para cualquier lado).
   // Flota y galopa, la nariz de Rudolph titila y deja una estela de brillitos. Si se lo toca, tira regalos de la bolsa.
   const azar=(a,b)=>a+Math.random()*(b-a);
-  const TRINEO='<div class="giro"><div class="cuerpo"><img src="img/santa.webp" alt="" draggable="false"><i class="nariz"></i></div></div>';
+  const TRINEO='<div class="giro"><div class="cuerpo"><div class="galope">'+['base','pata a','pata b','pata c'].map(c=>`<img class="${c}" src="img/santa.webp" alt="" draggable="false">`).join('')+'</div><i class="nariz"></i></div></div>';
   // regalos como los del trineo: caja, tapa, cinta y moño
   const PAPELES=[['#e8b730','#c62828'],['#2bb3a8','#f2c94c'],['#8e44ad','#f2c94c'],['#2e8b57','#d42a2a'],['#d42a2a','#f2c94c'],['#3a6fd8','#ffffff']];
   const REGALO=([c,k])=>`<svg viewBox="0 0 32 34" width="30" height="32"><path d="M16 9c-4-7-11-6-9-1 1 2 6 2 9 1z" fill="${k}" stroke="#0002"/><path d="M16 9c4-7 11-6 9-1-1 2-6 2-9 1z" fill="${k}" stroke="#0002"/><rect x="4" y="14" width="24" height="18" rx="1.5" fill="${c}"/><rect x="16" y="14" width="12" height="18" fill="#0000001f"/><rect x="2" y="9" width="28" height="6" rx="1.5" fill="${c}" stroke="#0002"/><rect x="14" y="9" width="4" height="23" fill="${k}"/><circle cx="16" cy="9" r="2.4" fill="${k}" stroke="#0003"/></svg>`;
@@ -80,14 +80,19 @@ if (temporada) {
     document.body.appendChild(t);
     const estela=setInterval(()=>{const r=t.getBoundingClientRect();chispa(der?r.left+r.width*.06:r.right-r.width*.06,r.top+r.height*azar(.6,.9))},70);
     t.animate(kf,{duration:azar(10000,15000),easing:'linear',fill:'forwards'}).onfinish=()=>{clearInterval(estela);t.remove()}};
-  const fugaces=()=>{const s=Math.random()<.5?1:-1;                 // 1: hacia la izquierda; -1: hacia la derecha
-    for(let i=0;i<3;i++){const e=document.createElement('div');e.className='fugaz';e.setAttribute('aria-hidden','true');e.style.setProperty('--s',s);
-      e.style.left=(s>0?25+Math.random()*70:5+Math.random()*60)+'vw';e.style.top=(40+Math.random()*innerHeight*.4)+'px';e.style.animationDelay=(i*0.7+Math.random()*.4)+'s';
-      document.body.appendChild(e);e.addEventListener('animationend',()=>e.remove())}};
-  const vuelo=()=>{setTimeout(vuelo,azar(25000,50000));
-    if(!document.body.classList.contains('navidad')||document.hidden||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
-    Math.random()<.7?trineo():fugaces()};
-  setTimeout(()=>{if(document.body.classList.contains('navidad'))trineo();setTimeout(vuelo,azar(25000,50000))},4000);
+  // lluvia de estrellas fugaces: cae en diagonal, para la izquierda o para la derecha
+  const FUGACES='img/fugaces.webp';
+  const fugaces=()=>{const e=document.createElement('div');e.className='lluvia';e.setAttribute('aria-hidden','true');
+    const s=Math.random()<.5?1:-1,w=azar(260,520)*(innerWidth<=800?.6:1),x=azar(-w*.2,innerWidth-w*.8),y=azar(10,innerHeight*.45),d=w*.7;
+    e.innerHTML=`<img src="${FUGACES}" alt="" style="width:${w}px">`;if(s<0)e.classList.add('espejo');
+    e.style.left=x+'px';e.style.top=y+'px';document.body.appendChild(e);
+    e.animate([{opacity:0,transform:'translate(0,0)'},{opacity:1,offset:.2},{opacity:1,offset:.65},{opacity:0,transform:`translate(${-s*d*.87}px,${d*.5}px)`}],
+      {duration:azar(2200,3200),easing:'ease-in',fill:'forwards'}).onfinish=()=>e.remove()};
+  // cada uno con su propio horario: Papá Noel cada 25 a 50 s, estrellas cada 12 a 30 s
+  const activo=()=>document.body.classList.contains('navidad')&&!document.hidden&&!matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const cadaTanto=(f,a,b)=>{const t=()=>{setTimeout(t,azar(a,b));if(activo())f()};setTimeout(t,azar(a,b))};
+  setTimeout(()=>{if(activo())trineo()},4000);setTimeout(()=>{if(activo())fugaces()},9000);
+  cadaTanto(trineo,25000,50000);cadaTanto(fugaces,12000,30000);
   // Arbolito de ADA en la esquina de abajo a la derecha, con las luces que se prenden y se apagan
   const LUCES=[[52.51,15.9],[57.25,21.24],[40.98,25.29],[44.08,27.32],[53.99,31.38],[63.61,31.16],[64.05,46.32],[42.9,46.64],[69.53,46.64],[55.77,48.13],[26.78,52.19],[41.72,54.22],[66.27,56.24],[35.65,63.29],[22.93,66.92],[72.49,67.13],[79.14,67.24],[84.47,75.35],[32.84,76.41],[66.86,76.52],[15.68,77.48],[82.1,78.76],[24.7,80.36],[75.3,80.36],[20.86,86.87],[75.3,88.58],[25.0,88.69]];
   const esq=document.createElement('div');esq.className='esquina';esq.setAttribute('aria-hidden','true');

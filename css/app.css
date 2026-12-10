@@ -406,7 +406,16 @@ body.navidad .muerdago.izq{left:22%}body.navidad .muerdago.der{right:22%;animati
 .trineo{position:fixed;left:0;top:0;z-index:30;cursor:pointer;line-height:0;touch-action:none;user-select:none;filter:drop-shadow(0 4px 6px rgba(0,0,0,.22))}
 .trineo.izq .giro{transform:scaleX(-1)}
 .trineo .cuerpo{position:relative;width:300px;animation:flota 2.6s ease-in-out infinite alternate}
-.trineo img{width:100%;height:auto;display:block;animation:galopa .32s ease-in-out infinite alternate;pointer-events:none}
+.trineo .galope{position:relative;animation:galopa .32s ease-in-out infinite alternate}
+.trineo img{width:100%;height:auto;display:block;pointer-events:none}
+.trineo img.base{clip-path:polygon(0 0,100% 0,100% 54%,88% 54%,88% 66%,66% 66%,66% 70%,46% 70%,46% 100%,0 100%)}
+.trineo img.pata{position:absolute;left:0;top:0;animation:pata .3s ease-in-out infinite alternate}
+.trineo img.a{clip-path:inset(70% 34% 0 46%);transform-origin:56% 70%}
+.trineo img.b{clip-path:inset(66% 12% 0 66%);transform-origin:77% 66%;animation-delay:-.15s}
+.trineo img.c{clip-path:inset(54% 0 0 88%);transform-origin:94% 54%;animation-delay:-.08s}
+@keyframes pata{from{transform:skewX(-10deg)}to{transform:skewX(10deg)}}
+.lluvia{position:fixed;left:0;top:0;z-index:29;pointer-events:none;line-height:0}
+.lluvia.espejo img{transform:scaleX(-1)}
 .trineo .nariz{position:absolute;left:97.6%;top:25.9%;width:22px;aspect-ratio:1;transform:translate(-50%,-50%);border-radius:50%;background:radial-gradient(circle,#ff6b6bcc 0 25%,#ff000055 50%,transparent 72%);animation:nariz .9s ease-in-out infinite alternate}
 @keyframes flota{0%{transform:translateY(-6px) rotate(-2deg)}100%{transform:translateY(6px) rotate(1.5deg)}}
 @keyframes galopa{to{transform:translateY(-2.5px)}}
