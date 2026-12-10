@@ -407,8 +407,8 @@ body.navidad .muerdago.izq{left:22%}body.navidad .muerdago.der{right:22%;animati
 .trineo .ren{animation:galope .45s ease-in-out infinite alternate}.trineo .ren+.ren{animation-delay:-.2s}
 @keyframes trineo{0%{transform:translate(0,0)}25%{transform:translate(-35vw,-14px)}50%{transform:translate(-70vw,8px)}75%{transform:translate(-105vw,-10px)}100%{transform:translate(calc(-100vw - 320px),0)}}
 @keyframes galope{to{transform:translateY(-4px)}}
-.fugaz{position:fixed;z-index:30;width:140px;height:2px;pointer-events:none;opacity:0;border-radius:2px;height:3px;background:linear-gradient(90deg,#ffc40000,#ffc400aa 60%,#fff6c8);box-shadow:0 0 10px 2px #ffd54f88;transform:rotate(-25deg);animation:fugaz 1.6s ease-out forwards}
-.fugaz:after{content:"";position:absolute;right:-3px;top:-3px;width:8px;height:8px;border-radius:50%;background:#fffbe6;box-shadow:0 0 12px 5px #ffc400}
+.fugaz{position:fixed;z-index:30;width:140px;height:2px;pointer-events:none;opacity:0;border-radius:2px;height:3px;background:linear-gradient(270deg,#ffc40000,#ffc400aa 60%,#fff6c8);box-shadow:0 0 10px 2px #ffd54f88;transform:rotate(-25deg);animation:fugaz 1.6s ease-out forwards}
+.fugaz:after{content:"";position:absolute;left:-3px;top:-3px;width:8px;height:8px;border-radius:50%;background:#fffbe6;box-shadow:0 0 12px 5px #ffc400}
 @keyframes fugaz{0%{opacity:0;transform:rotate(-25deg) translateX(0)}10%{opacity:1}100%{opacity:0;transform:rotate(-25deg) translateX(-420px)}}
 @media(max-width:800px){body.navidad .muerdago.izq{left:6%}body.navidad .muerdago.der{right:6%}.trineo svg{width:180px;height:54px}}
 @media (prefers-reduced-motion: reduce) { body.navidad .luces i, body.navidad .muerdago { animation: none; } }
