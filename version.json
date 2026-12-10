@@ -1,5 +1,5 @@
 {
- "version": "2026-12-09 15:45:36",
+ "version": "2026-12-10 09:20:07",
  "archivos": [
   "index.html",
   "css/app.css",
@@ -7,6 +7,7 @@
   "js/config.js",
   "js/cruce.js",
   "js/datos.js",
+  "js/navidad.js",
   "js/reporte.js",
   "js/semilla.js",
   "js/util.js",

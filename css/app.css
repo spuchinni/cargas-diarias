@@ -381,3 +381,22 @@ h1 > svg, h2 > svg, .soltar > svg { width: 1em; height: 1em; vertical-align: -.1
 
 .estado svg, .chip svg { width: 14px; height: 14px; flex: none; }
 .chip svg { vertical-align: -.15em; }
+
+/* ── motivo navideño (js/navidad.js, del 1/12 al 6/1) ── */
+#navidadBtn { padding: 8px 10px; }
+#navidadBtn[aria-pressed=false] { opacity: .55; }
+.gorro, .luces { display: none; }
+body.navidad .marca { position: relative; }
+body.navidad .gorro { display: block; position: absolute; left: -9px; top: -12px; transform: rotate(-20deg); pointer-events: none; z-index: 1; line-height: 0; }
+body.navidad #barra { background: linear-gradient(90deg, #1b4a3a, #215096 45%, #215096 55%, #8f1d22); }
+body.navidad .luces { display: flex; justify-content: space-around; position: absolute; left: 0; right: 0; bottom: -5px; height: 10px; pointer-events: none; }
+body.navidad .luces i { width: 7px; height: 10px; border-radius: 50% 50% 45% 45%; background: #ffd23f; box-shadow: 0 0 6px #ffd23f; animation: titila 1.6s infinite alternate; }
+body.navidad .luces i:nth-child(4n+1) { background: #ff4d4d; box-shadow: 0 0 6px #ff4d4d; animation-delay: .4s; }
+body.navidad .luces i:nth-child(4n+2) { background: #3ddc84; box-shadow: 0 0 6px #3ddc84; animation-delay: .8s; }
+body.navidad .luces i:nth-child(4n+3) { background: #4fc3ff; box-shadow: 0 0 6px #4fc3ff; animation-delay: 1.2s; }
+@keyframes titila { from { opacity: .35; } to { opacity: 1; } }
+body.fuera.navidad .login::before { content: '🎄 ¡Felices fiestas! 🎄'; display: block; font-size: .85rem; font-weight: 700; color: #b42318; margin-bottom: 8px; }
+.nieve { position: fixed; inset: 0; pointer-events: none; z-index: 4; overflow: hidden; }
+.nieve i { position: absolute; top: -20px; color: #fff; font-style: normal; text-shadow: 0 0 3px rgba(33,80,150,.45); animation: cae linear infinite; }
+@keyframes cae { to { transform: translate(var(--deriva), 105vh) rotate(200deg); } }
+@media (prefers-reduced-motion: reduce) { body.navidad .luces i { animation: none; } }
