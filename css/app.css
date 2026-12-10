@@ -415,7 +415,6 @@ body.navidad .muerdago.izq{left:22%}body.navidad .muerdago.der{right:22%;animati
 .trineo img.c{clip-path:inset(54% 0 0 88%);transform-origin:94% 54%;animation-delay:-.08s}
 @keyframes pata{from{transform:skewX(-10deg)}to{transform:skewX(10deg)}}
 .lluvia{position:fixed;left:0;top:0;z-index:29;pointer-events:none;line-height:0}
-.lluvia.espejo img{transform:scaleX(-1)}
 .trineo .nariz{position:absolute;left:97.6%;top:25.9%;width:22px;aspect-ratio:1;transform:translate(-50%,-50%);border-radius:50%;background:radial-gradient(circle,#ff6b6bcc 0 25%,#ff000055 50%,transparent 72%);animation:nariz .9s ease-in-out infinite alternate}
 @keyframes flota{0%{transform:translateY(-6px) rotate(-2deg)}100%{transform:translateY(6px) rotate(1.5deg)}}
 @keyframes galopa{to{transform:translateY(-2.5px)}}

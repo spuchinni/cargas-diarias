@@ -80,14 +80,17 @@ if (temporada) {
     document.body.appendChild(t);
     const estela=setInterval(()=>{const r=t.getBoundingClientRect();chispa(der?r.left+r.width*.06:r.right-r.width*.06,r.top+r.height*azar(.6,.9))},70);
     t.animate(kf,{duration:azar(10000,15000),easing:'linear',fill:'forwards'}).onfinish=()=>{clearInterval(estela);t.remove()}};
-  // lluvia de estrellas fugaces: cae en diagonal, para la izquierda o para la derecha
-  const FUGACES='img/fugaces.webp';
-  const fugaces=()=>{const e=document.createElement('div');e.className='lluvia';e.setAttribute('aria-hidden','true');
-    const s=Math.random()<.5?1:-1,w=azar(260,520)*(innerWidth<=800?.6:1),x=azar(-w*.2,innerWidth-w*.8),y=azar(10,innerHeight*.45),d=w*.7;
-    e.innerHTML=`<img src="${FUGACES}" alt="" style="width:${w}px">`;if(s<0)e.classList.add('espejo');
-    e.style.left=x+'px';e.style.top=y+'px';document.body.appendChild(e);
-    e.animate([{opacity:0,transform:'translate(0,0)'},{opacity:1,offset:.2},{opacity:1,offset:.65},{opacity:0,transform:`translate(${-s*d*.87}px,${d*.5}px)`}],
-      {duration:azar(2200,3200),easing:'ease-in',fill:'forwards'}).onfinish=()=>e.remove()};
+  // estrellas fugaces de a una, alternando entre las ocho; caen en diagonal para la izquierda o para la derecha
+  const ESTRELLAS=[['img/estrella0.webp',42],['img/estrella1.webp',34],['img/estrella2.webp',52],['img/estrella3.webp',56],['img/estrella4.webp',27],['img/estrella5.webp',29],['img/estrella6.webp',29],['img/estrella7.webp',26]];   // imagen y dónde está la cabeza (px desde arriba y desde la izquierda)
+  let ultima=-1;
+  const fugaces=()=>{let i;do i=Math.floor(Math.random()*ESTRELLAS.length);while(i===ultima);ultima=i;
+    const[src,c]=ESTRELLAS[i],s=Math.random()<.5?1:-1,k=azar(.75,1.15)*(innerWidth<=800?.65:1),D=azar(280,460)*k;
+    const x=s>0?azar(innerWidth*.35,innerWidth*.95):azar(innerWidth*.05,innerWidth*.65),y=azar(30,innerHeight*.45);
+    const e=document.createElement('div');e.className='lluvia';e.setAttribute('aria-hidden','true');e.innerHTML=`<img src="${src}" alt="">`;
+    e.style.left=x-c+'px';e.style.top=y-c+'px';e.style.transformOrigin=`${c}px ${c}px`;document.body.appendChild(e);
+    const tr=t=>`scaleX(${s}) rotate(-27deg) scale(${k}) translateX(${-t}px)`;
+    e.animate([{opacity:0,transform:tr(0)},{opacity:1,offset:.15},{opacity:1,offset:.6},{opacity:0,transform:tr(D)}],
+      {duration:azar(1800,2600),easing:'ease-in',fill:'forwards'}).onfinish=()=>e.remove()};
   // cada uno con su propio horario: Papá Noel cada 25 a 50 s, estrellas cada 12 a 30 s
   const activo=()=>document.body.classList.contains('navidad')&&!document.hidden&&!matchMedia('(prefers-reduced-motion: reduce)').matches;
   const cadaTanto=(f,a,b)=>{const t=()=>{setTimeout(t,azar(a,b));if(activo())f()};setTimeout(t,azar(a,b))};
