@@ -889,6 +889,9 @@ function leerExcel(archivo) {
 const filasDe = (wb, nombre) => XLSX.utils.sheet_to_json(wb.Sheets[nombre] || wb.Sheets[wb.SheetNames[0]], { header: 1, raw: true });
 
 // Recepción (id) -> tramo de la app al que la asignó el cruce.
+// Transporte de una HR: si en la planilla figura SIN TRANSPORTE (cargada a mano en el sistema), el del viaje de la app.
+const tteHR = (r, x) => (!r.fletero || /^sin transporte$/i.test(r.fletero.trim())) && x ? fletero(x.fletero) : r.fletero;
+
 function recepcionATramo() {
   const m = {};
   for (const [k, p] of Object.entries(S.cruce.porCarga)) for (const r of p.recepciones || []) if (r.id) m[r.id] = k;
@@ -943,7 +946,7 @@ function tablaCruce(l) {
       const fac = puedeFacturar() ? celdaFactura(facturaPorHR()[r.id], r) : null;
       const p = x ? S.cruce.porCarga[x.id] || {} : {};
       return `<tr class="${x ? '' : 'sinviaje'}"><td data-t="Fecha">${fechaAr(r.fecha)}</td><td data-t="Embarque">${h(r.embarque)}</td>
-        <td data-t="Transporte">${h(r.fletero)}</td><td data-t="Valor" class="num">${plata(r.valor)}</td><td data-t="Remitos" class="num">${h(r.remitos ?? '')}</td>
+        <td data-t="Transporte">${h(tteHR(r, x))}</td><td data-t="Valor" class="num">${plata(r.valor)}</td><td data-t="Remitos" class="num">${h(r.remitos ?? '')}</td>
         <td data-t="Viaje">${x ? `<b>${h(fletero(x.fletero))}</b> · ${fechaAr(x.fecha).slice(0, 5)}<small class="det">${h(lugares(x.tramo.origenes))} → ${h(lugares(x.tramo.destinos))}${p.via === 'fletero' ? ' <span class="nota" title="Cruzado por transporte y fecha (sin N° de embarque)">≈</span>' : ''}</small>` : '<span class="alerta">Sin viaje registrado</span>'}</td>
         <td data-t="Estado">${x && ESTADOS[p.estado] ? `<span class="estado e-${p.estado}">${ESTADOS[p.estado].ico} ${ESTADOS[p.estado].txt}</span>` : ''}</td>
         ${fac === null ? '' : `<td data-t="Factura">${fac}</td>`}
@@ -980,7 +983,8 @@ function pantallaFacturacion() {
   const aTramo = recepcionATramo();
   const tramos = Object.fromEntries(tramosPlanos(S.viajes).map(x => [x.id, x]));
   const F = (S.filtroFac ||= { transporte: '' });
-  const pend = S.recs.filter(r => r.fecha >= DESDE_HR && !fx[r.id]).sort((a, b) => a.fecha.localeCompare(b.fecha) || a.embarque.localeCompare(b.embarque));
+  const pend = S.recs.filter(r => r.fecha >= DESDE_HR && !fx[r.id]).sort((a, b) => a.fecha.localeCompare(b.fecha) || a.embarque.localeCompare(b.embarque))
+    .map(r => ({ ...r, fletero: tteHR(r, tramos[aTramo[r.id]]) }));
   const transportes = [...new Set(pend.map(r => r.fletero).filter(Boolean))].sort();
   const lista = pend.filter(r => !F.transporte || r.fletero === F.transporte);
   const facts = [...(S.facturas || [])].sort((a, b) => b.fecha.localeCompare(a.fecha) || (b.creado || 0) - (a.creado || 0));
@@ -990,9 +994,9 @@ function pantallaFacturacion() {
   <p class="info">HR recibidas desde el ${fechaAr(DESDE_HR)}. Tilda las HR que cubre una factura del transporte y cárgala: queda el valor de las HR contra lo facturado.</p>
   <section class="tarjeta">
     <div class="titulo"><h2>${ICO.reloj} Pendientes de facturación <span class="cuenta">${pend.length}</span></h2><span class="info">${plata(sumaPend)} en HR</span></div>
-    <form class="filtros" id="fFiltroFac"><label>Transporte (planilla) <select name="transporte"><option value="">Todos</option>
+    <form class="filtros" id="fFiltroFac"><label>Transporte <select name="transporte"><option value="">Todos</option>
       ${transportes.map(t => `<option ${F.transporte === t ? 'selected' : ''}>${h(t)}</option>`).join('')}</select></label></form>
-    ${lista.length ? `<div class="tabla"><table><thead><tr><th><input type="checkbox" id="todasHR" aria-label="Elegir todas"></th><th>Fecha recep.</th><th>N° embarque</th><th>Transporte (planilla)</th><th>Viaje en la app</th><th>Valor HR</th><th>Remitos</th></tr></thead><tbody>
+    ${lista.length ? `<div class="tabla"><table><thead><tr><th><input type="checkbox" id="todasHR" aria-label="Elegir todas"></th><th>Fecha recep.</th><th>N° embarque</th><th>Transporte</th><th>Viaje en la app</th><th>Valor HR</th><th>Remitos</th></tr></thead><tbody>
       ${lista.map(r => { const x = tramos[aTramo[r.id]]; return `<tr>
         <td><input type="checkbox" class="selHR" value="${h(r.id)}" aria-label="Elegir ${h(r.embarque)}"></td>
         <td data-t="Fecha">${fechaAr(r.fecha)}</td><td data-t="Embarque">${h(r.embarque)}</td><td data-t="Transporte">${h(r.fletero)}</td>
