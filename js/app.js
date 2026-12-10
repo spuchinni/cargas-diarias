@@ -418,11 +418,12 @@ function pantallaInicio() {
       l: S.viajes.filter(v => (v.tramos || []).some(t => t.fecha === ayer())).sort(orden) },
     visados: { ico: ICO.okc, txt: 'Cerrados', sub: 'últimos 7 días', vacio: 'Todavía no se cerró ningún viaje esta semana.',
       l: S.viajes.filter(v => v.cerrado && (v.recepcion?.fecha || v.ultima) >= hace7).sort((a, b) => b.ultima.localeCompare(a.ultima)) },
-    sinemb: { ico: ICO.etiqueta, txt: 'Sin embarque', sub: 'falta el N° (desde ' + fechaAr(DESDE_HR).slice(0, 5) + ')', vacio: 'Todos los tramos tienen su N° de embarque. 👍',
+    sinemb: { ico: ICO.etiqueta, txt: 'Sin embarque', sub: null, vacio: 'Todos los tramos tienen su N° de embarque. 👍',
       tarjeta: tarjetaSinEmbarque,
       l: tramosPlanos(S.viajes).filter(x => x.fecha >= DESDE_HR && !(x.embarque || '').trim())
         .sort((a, b) => a.fecha.localeCompare(b.fecha) || (a.creada || 0) - (b.creada || 0)) },
   };
+  grupos.sinemb.sub = grupos.sinemb.l.length ? 'falta el N° (desde ' + fechaAr(DESDE_HR).slice(0, 5) + ')' : 'todos tienen su N°';
   const demorados = grupos.faltan.l.filter(v => ['demorado', 'sinrecepcion'].includes(estadoViaje(v))).length;
   const g = grupos[S.pestaña] || grupos.faltan;
   const h0 = new Date().getHours();

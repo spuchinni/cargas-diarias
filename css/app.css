@@ -403,9 +403,9 @@ body.fuera.navidad .login::before { content: '🎄 ¡Felices fiestas! 🎄'; dis
 body.navidad .muerdago{display:block;position:absolute;top:100%;margin-top:4px;pointer-events:none;transform-origin:50% 0;animation:hamaca 4s ease-in-out infinite alternate;z-index:3;line-height:0}
 body.navidad .muerdago.izq{left:22%}body.navidad .muerdago.der{right:22%;animation-delay:-2s}
 @keyframes hamaca{from{transform:rotate(-6deg)}to{transform:rotate(6deg)}}
-.trineo{position:fixed;left:100vw;z-index:30;pointer-events:none;line-height:0;animation:trineo 11s linear forwards;filter:drop-shadow(0 3px 4px rgba(0,0,0,.2))}
+.trineo{position:fixed;left:0;top:0;z-index:30;pointer-events:none;line-height:0;filter:drop-shadow(0 3px 4px rgba(0,0,0,.2))}
+.trineo.der svg{transform:scaleX(-1)}
 .trineo .ren{animation:galope .45s ease-in-out infinite alternate}.trineo .ren+.ren{animation-delay:-.2s}
-@keyframes trineo{0%{transform:translate(0,0)}25%{transform:translate(-35vw,-14px)}50%{transform:translate(-70vw,8px)}75%{transform:translate(-105vw,-10px)}100%{transform:translate(calc(-100vw - 320px),0)}}
 @keyframes galope{to{transform:translateY(-4px)}}
 .fugaz{position:fixed;z-index:30;width:140px;height:2px;pointer-events:none;opacity:0;border-radius:2px;height:3px;background:linear-gradient(270deg,#ffc40000,#ffc400aa 60%,#fff6c8);box-shadow:0 0 10px 2px #ffd54f88;transform:rotate(-25deg);animation:fugaz 1.6s ease-out forwards}
 .fugaz:after{content:"";position:absolute;left:-3px;top:-3px;width:8px;height:8px;border-radius:50%;background:#fffbe6;box-shadow:0 0 12px 5px #ffc400}

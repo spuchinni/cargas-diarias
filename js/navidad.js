@@ -57,13 +57,22 @@ if (temporada) {
   for(const lado of ['izq','der']){const m=document.createElement('div');m.className='muerdago '+lado;m.setAttribute('aria-hidden','true');m.innerHTML=MUERDAGO;BARRA.appendChild(m)}
   // Papá Noel en trineo o estrellas fugaces, cada tanto
   const TRINEO='<svg viewBox="0 0 300 90" width="260" height="78"><g fill="#7a4a24"><g transform="matrix(-1 0 0 1 96 0)"><g class="ren"><ellipse cx="40" cy="48" rx="20" ry="9"/><path d="M24 50l-6 16M30 52l-2 15M50 52l4 15M56 50l8 14" stroke="#7a4a24" stroke-width="3"/><path d="M58 44l10-12 6 2-6 12z"/><path d="M68 32l-4-12M68 32l6-10M64 24l-6-4M72 24l6-6" stroke="#5a3519" stroke-width="2.4" fill="none"/><circle cx="76" cy="35" r="2.6" fill="#ff3b3b"/></g></g><g transform="translate(70 4)"><g transform="matrix(-1 0 0 1 96 0)"><g class="ren"><ellipse cx="40" cy="48" rx="20" ry="9"/><path d="M24 50l-6 16M30 52l-2 15M50 52l4 15M56 50l8 14" stroke="#7a4a24" stroke-width="3"/><path d="M58 44l10-12 6 2-6 12z"/><path d="M68 32l-4-12M68 32l6-10M64 24l-6-4M72 24l6-6" stroke="#5a3519" stroke-width="2.4" fill="none"/></g></g></g></g><path d="M150 54 C160 46 175 52 190 56" stroke="#c9a227" stroke-width="1.6" fill="none"/><path d="M190 40h70c6 0 10 4 8 12l-4 14h-66c-8 0-12-6-10-14z" fill="#c62828"/><path d="M272 74h-86c-8 0-12-4-12-10" stroke="#e0b030" stroke-width="3.5" fill="none"/><path d="M196 66l-4 8M256 66l2 8" stroke="#e0b030" stroke-width="3"/><path d="M236 40c-4-14 4-22 14-22s16 8 14 22z" fill="#d32f2f"/><circle cx="246" cy="20" r="7" fill="#f7d1b5"/><path d="M238 22c0 10 6 16 8 16s8-6 8-16c-4 4-12 4-16 0z" fill="#fff"/><path d="M237 16c2-10 14-12 20-4l10 6-4 3c-6-4-14-6-26-5z" fill="#d32f2f"/><circle cx="268" cy="21" r="3.2" fill="#fff"/><rect x="236" y="14" width="22" height="4" rx="2" fill="#fff"/><path d="M262 30c8-4 14-2 16 4l-4 8-12-4z" fill="#8d6e63"/></svg>';
-  let vueltas=0;
-  const vuelo=()=>{if(!document.body.classList.contains('navidad')||document.hidden||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
-    if(vueltas++%2===0){const t=document.createElement('div');t.className='trineo';t.setAttribute('aria-hidden','true');t.innerHTML=TRINEO;
-      t.style.top=(70+Math.random()*Math.max(60,innerHeight*.35))+'px';document.body.appendChild(t);t.addEventListener('animationend',()=>t.remove())}
-    else for(let i=0;i<3;i++){const e=document.createElement('div');e.className='fugaz';e.setAttribute('aria-hidden','true');
+  // Papá Noel cruza la pantalla en cualquier sentido y a cualquier altura; a veces, estrellas fugaces.
+  const azar=(a,b)=>a+Math.random()*(b-a);
+  const trineo=()=>{const t=document.createElement('div');t.className='trineo';t.setAttribute('aria-hidden','true');t.innerHTML=TRINEO;
+    const der=Math.random()<.5, w=innerWidth<=800?190:270, H=innerHeight, alto=innerHeight<=800?60:80;
+    if(der)t.classList.add('der');                                   // va de izquierda a derecha: el trineo mira para el otro lado
+    const x0=der?-w:innerWidth, x1=der?innerWidth:-w, y0=azar(60,H-alto), y1=azar(60,H-alto), pasos=5, kf=[];
+    for(let i=0;i<=pasos;i++){const f=i/pasos, y=y0+(y1-y0)*f+(i&&i<pasos?azar(-60,60):0);
+      kf.push({transform:`translate(${x0+(x1-x0)*f}px,${Math.max(40,Math.min(H-alto,y))}px)`})}
+    document.body.appendChild(t);
+    t.animate(kf,{duration:azar(9000,14000),easing:'linear',fill:'forwards'}).onfinish=()=>t.remove()};
+  const fugaces=()=>{for(let i=0;i<3;i++){const e=document.createElement('div');e.className='fugaz';e.setAttribute('aria-hidden','true');
       e.style.left=(20+Math.random()*70)+'vw';e.style.top=(40+Math.random()*innerHeight*.3)+'px';e.style.animationDelay=(i*0.7+Math.random()*.4)+'s';
       document.body.appendChild(e);e.addEventListener('animationend',()=>e.remove())}};
-  setTimeout(vuelo,4000);setInterval(vuelo,45000);
+  const vuelo=()=>{setTimeout(vuelo,azar(25000,50000));
+    if(!document.body.classList.contains('navidad')||document.hidden||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+    Math.random()<.75?trineo():fugaces()};
+  setTimeout(()=>{trineo();setTimeout(vuelo,azar(25000,50000))},4000);
   aplicar(!leer());
 }
