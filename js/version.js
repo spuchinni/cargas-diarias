@@ -1,2 +1,2 @@
 // La escribe herramientas/nueva-version.cjs: no editar a mano.
-export const VERSION = '2026-12-10 18:01:28';
+export const VERSION = '2026-12-10 18:07:11';
