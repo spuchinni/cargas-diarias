@@ -399,4 +399,16 @@ body.fuera.navidad .login::before { content: '🎄 ¡Felices fiestas! 🎄'; dis
 .nieve { position: fixed; inset: 0; pointer-events: none; z-index: 4; overflow: hidden; }
 .nieve i { position: absolute; top: -20px; color: #fff; font-style: normal; text-shadow: 0 0 3px rgba(33,80,150,.45); animation: cae linear infinite; }
 @keyframes cae { to { transform: translate(var(--deriva), 105vh) rotate(200deg); } }
-@media (prefers-reduced-motion: reduce) { body.navidad .luces i { animation: none; } }
+.muerdago{display:none}
+body.navidad .muerdago{display:block;position:absolute;top:100%;margin-top:4px;pointer-events:none;transform-origin:50% 0;animation:hamaca 4s ease-in-out infinite alternate;z-index:3;line-height:0}
+body.navidad .muerdago.izq{left:22%}body.navidad .muerdago.der{right:22%;animation-delay:-2s}
+@keyframes hamaca{from{transform:rotate(-6deg)}to{transform:rotate(6deg)}}
+.trineo{position:fixed;left:100vw;z-index:30;pointer-events:none;line-height:0;animation:trineo 11s linear forwards;filter:drop-shadow(0 3px 4px rgba(0,0,0,.2))}
+.trineo .ren{animation:galope .45s ease-in-out infinite alternate}.trineo .ren+.ren{animation-delay:-.2s}
+@keyframes trineo{0%{transform:translate(0,0)}25%{transform:translate(-35vw,-14px)}50%{transform:translate(-70vw,8px)}75%{transform:translate(-105vw,-10px)}100%{transform:translate(calc(-100vw - 320px),0)}}
+@keyframes galope{to{transform:translateY(-4px)}}
+.fugaz{position:fixed;z-index:30;width:140px;height:2px;pointer-events:none;opacity:0;border-radius:2px;height:3px;background:linear-gradient(90deg,#ffc40000,#ffc400aa 60%,#fff6c8);box-shadow:0 0 10px 2px #ffd54f88;transform:rotate(-25deg);animation:fugaz 1.6s ease-out forwards}
+.fugaz:after{content:"";position:absolute;right:-3px;top:-3px;width:8px;height:8px;border-radius:50%;background:#fffbe6;box-shadow:0 0 12px 5px #ffc400}
+@keyframes fugaz{0%{opacity:0;transform:rotate(-25deg) translateX(0)}10%{opacity:1}100%{opacity:0;transform:rotate(-25deg) translateX(-420px)}}
+@media(max-width:800px){body.navidad .muerdago.izq{left:6%}body.navidad .muerdago.der{right:6%}.trineo svg{width:180px;height:54px}}
+@media (prefers-reduced-motion: reduce) { body.navidad .luces i, body.navidad .muerdago { animation: none; } }
