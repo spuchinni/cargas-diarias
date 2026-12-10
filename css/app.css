@@ -414,13 +414,13 @@ body.navidad .muerdago.izq{left:22%}body.navidad .muerdago.der{right:22%;animati
 @media(max-width:800px){body.navidad .muerdago.izq{left:6%}body.navidad .muerdago.der{right:6%}.trineo svg{width:180px;height:54px}}
 @media (prefers-reduced-motion: reduce) { body.navidad .luces i, body.navidad .muerdago { animation: none; } }
 .esquina{display:none}
-body.navidad .esquina{display:flex;align-items:flex-end;position:fixed;right:10px;bottom:6px;z-index:5;pointer-events:none;line-height:0;filter:drop-shadow(0 3px 5px rgba(0,0,0,.18))}
-.esquina .foco{animation:titila 1.6s infinite alternate}
-.esquina .astro{transform-origin:60px 17px;animation:brilla 2s ease-in-out infinite alternate}
-@keyframes brilla{to{transform:scale(1.18);filter:drop-shadow(0 0 4px #ffd54f)}}
-.tarjeta-ada{order:-1;margin:0 -14px 10px 0;transform:rotate(-8deg);background:#fff;border:2px solid #c62828;border-radius:8px;padding:8px 12px;line-height:1.15;text-align:center;display:flex;flex-direction:column;gap:2px;font-family:inherit;box-shadow:0 2px 6px rgba(0,0,0,.15)}
-.tarjeta-ada b{color:#215096;font-size:20px;font-weight:900;letter-spacing:2px}
-.tarjeta-ada span{color:#c62828;font-size:13px;font-weight:800}
-.tarjeta-ada small{color:#555;font-size:10px}
-@media(max-width:800px){body.navidad .esquina{transform:scale(.6);transform-origin:100% 100%;right:4px;bottom:2px}}
+body.navidad .esquina{display:block;position:fixed;right:8px;bottom:4px;z-index:5;pointer-events:none;line-height:0;filter:drop-shadow(0 4px 6px rgba(0,0,0,.18))}
+.arbol-ada{position:relative;width:190px}
+.arbol-ada img{width:100%;height:auto;display:block}
+.arbol-ada .luz{position:absolute;width:5.5%;aspect-ratio:1;transform:translate(-50%,-50%);border-radius:50%;background:radial-gradient(circle,#fffdf0 0 22%,#ffe58a 38%,#ffc40066 58%,transparent 72%);animation:foco ease-in-out infinite alternate}
+.arbol-ada .halo{position:absolute;left:50%;top:6.8%;width:26%;aspect-ratio:1;transform:translate(-50%,-50%);border-radius:50%;background:radial-gradient(circle,#fff6c8aa 0 20%,#ffd54f55 45%,transparent 70%);animation:halo 2.2s ease-in-out infinite alternate}
+@keyframes foco{0%,35%{opacity:0}65%,100%{opacity:1}}
+@keyframes halo{from{opacity:.35;transform:translate(-50%,-50%) scale(.85)}to{opacity:1;transform:translate(-50%,-50%) scale(1.15)}}
+@media(max-width:800px){.arbol-ada{width:120px}}
+@media(prefers-reduced-motion:reduce){.arbol-ada .luz,.arbol-ada .halo{animation:none;opacity:1}}
 @media print{.esquina{display:none!important}}
