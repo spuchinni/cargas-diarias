@@ -385,9 +385,9 @@ h1 > svg, h2 > svg, .soltar > svg { width: 1em; height: 1em; vertical-align: -.1
 /* ── motivo navideño (js/navidad.js, del 1/12 al 6/1) ── */
 #navidadBtn { padding: 8px 10px; }
 #navidadBtn[aria-pressed=false] { opacity: .55; }
-.gorro, .luces { display: none; }
+.luces { display: none; }
 body.navidad .marca { position: relative; }
-body.navidad .gorro { display: block; position: absolute; left: -9px; top: -12px; transform: rotate(-20deg); pointer-events: none; z-index: 1; line-height: 0; }
+body.navidad .marca img { width: 46px; height: 46px; margin: -8px -4px -6px -6px; background: none; border-radius: 0; filter: drop-shadow(0 0 1.5px #fff) drop-shadow(0 2px 3px rgba(0,0,0,.3)); }
 body.navidad #barra { background: linear-gradient(90deg, #1b4a3a, #215096 45%, #215096 55%, #8f1d22); }
 body.navidad .luces { display: flex; justify-content: space-around; position: absolute; left: 0; right: 0; bottom: -5px; height: 10px; pointer-events: none; }
 body.navidad .luces i { width: 7px; height: 10px; border-radius: 50% 50% 45% 45%; background: #ffd23f; box-shadow: 0 0 6px #ffd23f; animation: titila 1.6s infinite alternate; }

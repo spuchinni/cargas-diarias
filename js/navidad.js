@@ -1,5 +1,5 @@
 // Motivo navideño: se activa solo del 1 de diciembre al 6 de enero.
-// Nieve suave, gorro en el logo y luces en la barra. Cada usuario puede apagarlo con el botón ❄ (queda guardado en su navegador).
+// Nieve suave, logo de ADA con gorro y luces en la barra. Cada usuario puede apagarlo con el botón ❄ (queda guardado en su navegador).
 const hoy = new Date(), mes = hoy.getMonth(), dia = hoy.getDate();
 const temporada = mes === 11 || (mes === 0 && dia <= 6) || location.search.includes('navidad');
 const CLAVE = 'navidadApagada';
@@ -27,6 +27,8 @@ function nieve() {
 
 function aplicar(activo) {
   document.body.classList.toggle('navidad', activo);
+  const lg = document.querySelector('#barra .marca img');           // logo de ADA con gorro navideño
+  if (lg) { lg.dataset.orig ||= lg.getAttribute('src'); lg.src = activo ? 'img/ada-navidad.png' : lg.dataset.orig; }
   if (activo) nieve(); else { capa?.remove(); capa = null; }
   const b = document.getElementById('navidadBtn');
   if (b) { b.title = activo ? 'Apagar motivo navideño' : 'Encender motivo navideño'; b.setAttribute('aria-pressed', activo); }
@@ -35,12 +37,6 @@ function aplicar(activo) {
 if (temporada) {
   const barra = document.getElementById('barra');
   const marca = barra?.querySelector('.marca');
-  if (marca) {
-    const g = document.createElement('span');
-    g.className = 'gorro'; g.setAttribute('aria-hidden', 'true');
-    g.innerHTML = '<svg viewBox="0 0 40 34" width="28" height="24"><path d="M4 26 C10 10 22 2 34 8 C30 12 28 18 30 26 Z" fill="#d42a2a"/><rect x="1" y="24" width="32" height="8" rx="4" fill="#fff"/><circle cx="35" cy="9" r="4.5" fill="#fff"/></svg>';
-    marca.insertBefore(g, marca.firstChild);
-  }
   if (barra) {
     const luces = document.createElement('div');
     luces.className = 'luces'; luces.setAttribute('aria-hidden', 'true');
