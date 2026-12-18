@@ -383,6 +383,7 @@ function tarjetaViaje(v) {
         ${abierto ? `<a class="boton chico" href="#viaje?sigue=${encodeURIComponent(v.id)}">${ICO.mas} Sigue viaje</a>` : ''}
         ${esRobot() ? '' : `<a class="boton chico editar" href="#viaje?id=${encodeURIComponent(v.id)}">${ICO.lapiz} Editar</a>`}
         ${abierto ? `<button class="boton chico cerrar" data-id="${h(v.id)}">${ICO.ok} Cerrar viaje</button>` : ''}
+        ${v.cerrado && v.recepcion?.fecha && !esRobot() ? `<button class="boton chico reabrir" data-id="${h(v.id)}">↺ Reabrir viaje</button>` : ''}
       </div>
     </div></div>
   </article>`;
@@ -423,7 +424,7 @@ function pantallaInicio() {
       l: tramosPlanos(S.viajes).filter(x => x.fecha >= DESDE_HR && !(x.embarque || '').trim())
         .sort((a, b) => a.fecha.localeCompare(b.fecha) || (a.creada || 0) - (b.creada || 0)) },
   };
-  grupos.sinemb.sub = grupos.sinemb.l.length ? 'falta el N° (desde ' + fechaAr(DESDE_HR).slice(0, 5) + ')' : 'todos tienen su N°';
+  grupos.sinemb.sub = grupos.sinemb.l.length ? 'falta el N°' : 'todos tienen su N°';
   const demorados = grupos.faltan.l.filter(v => ['demorado', 'sinrecepcion'].includes(estadoViaje(v))).length;
   const g = grupos[S.pestaña] || grupos.faltan;
   const h0 = new Date().getHours();
@@ -474,6 +475,8 @@ document.addEventListener('keydown', e => {
 document.addEventListener('click', async e => {
   const t = e.target.closest('.cerrar');
   if (t) { cerrarViaje(S.viajes.find(v => v.id === t.dataset.id)); return; }
+  const ra = e.target.closest('.reabrir');
+  if (ra) { reabrirViaje(S.viajes.find(v => v.id === ra.dataset.id)); return; }
   const en = e.target.closest('.entregar');
   if (en) { const v = S.viajes.find(x => x.id === en.dataset.v); marcarEntregado(v, v?.tramos.find(x => x.id === en.dataset.t)); return; }
   // Clic (o tocar) en la tarjeta: abre el viaje completo.
@@ -529,6 +532,7 @@ function pantallaDetalle() {
         ${abierto ? `<a class="boton" href="#viaje?sigue=${encodeURIComponent(v.id)}">${ICO.mas} Sigue viaje (agregar tramo)</a>` : ''}
         ${esRobot() ? '' : `<a class="boton editar" href="#viaje?id=${encodeURIComponent(v.id)}">${ICO.lapiz} Editar</a>`}
         ${abierto ? `<button class="boton cerrar" data-id="${h(v.id)}">${ICO.ok} Cerrar viaje</button>` : ''}
+        ${v.cerrado && v.recepcion?.fecha && !esRobot() ? `<button class="boton reabrir" data-id="${h(v.id)}">↺ Reabrir viaje</button>` : ''}
       </div>
     </section>`;
   }
@@ -563,6 +567,16 @@ function cerrarViaje(v) {
     } catch (er) { aviso('No se pudo cerrar: ' + er.message, true); }
   };
   d.showModal();
+}
+
+// Reabrir = deshacer un "Cerrar viaje" hecho por error: vuelve a estar en ruta / pendiente.
+// (Si la planilla de HR ya muestra la recepción en ADA, se vuelve a cerrar solo.)
+async function reabrirViaje(v) {
+  if (!v || !confirm(`¿Reabrir el viaje de ${fletero(v.fletero) || 'este transporte'}? Se borra la recepción en ADA del ${fechaAr(v.recepcion?.fecha)}.`)) return;
+  try {
+    await Datos.guardarViaje({ id: v.id, cerrado: false, recepcion: null }, S.yo);
+    aviso('Viaje reabierto.');
+  } catch (er) { aviso('No se pudo reabrir: ' + er.message, true); }
 }
 
 // ───────────── nuevo viaje / editar / sigue viaje ─────────────
