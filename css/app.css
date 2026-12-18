@@ -438,3 +438,6 @@ body.navidad .esquina{display:block;position:fixed;right:8px;bottom:4px;z-index:
 @media(max-width:800px){.arbol-ada{width:120px}}
 @media(prefers-reduced-motion:reduce){.arbol-ada .luz,.arbol-ada .halo{animation:none;opacity:1}}
 @media print{.esquina{display:none!important}}
+.tag.poner-emb { border: 1px solid transparent; cursor: pointer; font-family: inherit; line-height: 1.4; }
+.tag.poner-emb:hover { border-color: var(--marca); }
+.tag.poner-emb.falta { background: none; border: 1px dashed var(--marca); }

@@ -199,8 +199,39 @@ function recalcular() {
 
 // Tramo que va directo a un cliente y todavía no se marcó como entregado.
 const esDirecto = t => (t.destinos || []).some(d => lugar(d)?.zona === 'cli');
-const puedeEntregar = (v, t) => esDirecto(t) && !t.entrega?.fecha && !['visado', 'demora'].includes(estadoTramo(v, t).estado);
+// Se puede marcar en cualquier tramo que no termine en base (ADA) y que todavía no esté entregado ni visado.
+const vaAADA = t => (t.destinos || []).some(d => lugar(d)?.zona === 'ada');
+const puedeEntregar = (v, t) => !vaAADA(t) && !t.entrega?.fecha && estadoTramo(v, t).estado !== 'visado';
 const botonEntregar = (v, t) => `<button type="button" class="boton chico entregar" data-v="${h(v.id)}" data-t="${h(t.id)}">${ICO.caja} Entregado</button>`;
+
+// N° de embarque de un tramo: se carga o se corrige desde cualquier pantalla.
+const botonEmbarque = (v, t, mostrar = t.embarque) => esRobot()
+  ? (mostrar ? `<span class="tag">N° ${h(mostrar)}</span>` : '')
+  : mostrar
+    ? `<button type="button" class="tag poner-emb" data-v="${h(v.id)}" data-t="${h(t.id)}" title="Cambiar el N° de embarque">N° ${h(mostrar)}</button>`
+    : `<button type="button" class="tag poner-emb falta" data-v="${h(v.id)}" data-t="${h(t.id)}" title="Cargar el N° de embarque">+ N° embarque</button>`;
+
+function ponerEmbarque(v, t) {
+  if (!v || !t) return;
+  const d = $('#dlg');
+  d.innerHTML = `<form method="dialog" id="fEmb">
+    <h2>${ICO.etiqueta} N° de embarque</h2>
+    <p><b>${h(fletero(v.fletero))}</b> · ${fechaAr(t.fecha)} · ${h(lugares(t.origenes))} → <b>${h(lugares(t.destinos))}</b></p>
+    <label>N° de embarque / HM <input name="emb" value="${h(t.embarque || '')}" autocomplete="off" placeholder="ej. 5530"></label>
+    <div class="botones"><button class="primario" value="ok">Guardar</button><button class="boton" value="no" formnovalidate>Cancelar</button></div>
+  </form>`;
+  const f = $('#fEmb');
+  d.onclose = async () => {
+    if (d.returnValue !== 'ok') return;
+    const emb = f.emb.value.trim();
+    if (emb === (t.embarque || '')) return;
+    const tramos = v.tramos.map(x => x.id === t.id ? { ...x, embarque: emb } : x);
+    try { await Datos.guardarViaje({ id: v.id, tramos }, S.yo); aviso(emb ? `N° ${emb} guardado ✔` : 'N° de embarque borrado'); }
+    catch (er) { aviso('No se pudo guardar: ' + er.message, true); }
+  };
+  d.showModal();
+  f.emb.focus(); f.emb.select();
+}
 
 function marcarEntregado(v, t) {
   if (!v || !t) return;
@@ -359,7 +390,7 @@ function tarjetaViaje(v) {
     const p = estadoTramo(v, t);
     const vis = p.estado && p.estado !== 'noaplica';
     return `<li><span class="tf">${fechaAr(t.fecha).slice(0, 5)}</span>
-      <span class="tr">${h(lugares(t.origenes))} → <b>${h(lugares(t.destinos))}</b>${t.embarque ? ` <span class="tag">N° ${h(t.embarque)}</span>` : ''}
+      <span class="tr">${h(lugares(t.origenes))} → <b>${h(lugares(t.destinos))}</b> ${botonEmbarque(v, t)}
       ${t.aclaracion ? `<small class="det">${h(t.aclaracion)}</small>` : ''}
       ${t.entrega?.fecha ? `<small class="det ok">📦 Entregado el ${fechaAr(t.entrega.fecha)}${t.entrega.nota ? ' · ' + h(t.entrega.nota) : ''}</small>` : ''}
       ${puedeEntregar(v, t) && !esRobot() ? botonEntregar(v, t) : ''}</span>
@@ -477,6 +508,8 @@ document.addEventListener('click', async e => {
   if (t) { cerrarViaje(S.viajes.find(v => v.id === t.dataset.id)); return; }
   const ra = e.target.closest('.reabrir');
   if (ra) { reabrirViaje(S.viajes.find(v => v.id === ra.dataset.id)); return; }
+  const pe = e.target.closest('.poner-emb');
+  if (pe) { const v = S.viajes.find(x => x.id === pe.dataset.v); ponerEmbarque(v, v?.tramos.find(x => x.id === pe.dataset.t)); return; }
   const en = e.target.closest('.entregar');
   if (en) { const v = S.viajes.find(x => x.id === en.dataset.v); marcarEntregado(v, v?.tramos.find(x => x.id === en.dataset.t)); return; }
   // Clic (o tocar) en la tarjeta: abre el viaje completo.
@@ -522,7 +555,7 @@ function pantallaDetalle() {
           <td data-t="Fecha">${fechaAr(t.fecha)}</td>
           <td data-t="Origen">${h(lugares(t.origenes))}</td>
           <td data-t="Destino"><b>${h(lugares(t.destinos))}</b></td>
-          <td data-t="Embarque">${h(t.embarque || '')}</td>
+          <td data-t="Embarque">${botonEmbarque(v, t)}</td>
           <td data-t="Observación" class="acl">${h(t.aclaracion || '')}</td>
           <td data-t="Estado"><div>${celdaEstado(k, true)}</div></td>
           ${puedeFacturar() ? `<td data-t="Factura">${facts.map(f => `<b>${h(f.numero)}</b> <small>${fechaAr(f.fecha)} · neto ${plata(f.neto)}</small>`).join('<br>') || (recs.some(r => r.id) ? '<span class="nota">Pendiente</span>' : '')}</td>` : ''}
@@ -847,7 +880,7 @@ function pantallaViajes() {
         <td data-t="Transporte"><b>${h(fletero(x.fletero))}</b>${x.viaje.chofer ? `<small class="det">${h(chofer(x.viaje.chofer))}</small>` : ''}</td>
         <td data-t="Origen">${h(lugares(x.tramo.origenes))}</td>
         <td data-t="Destino">${h(lugares(x.tramo.destinos))}</td>
-        <td data-t="Embarque">${h(x.embarque)}</td>
+        <td data-t="Embarque">${botonEmbarque(x.viaje, x.tramo, x.embarque)}</td>
         <td data-t="Observación" class="acl">${h(x.tramo.aclaracion)}</td>
         <td data-t="Visado">${celdaEstado(x.id)}</td>
         <td data-t="Cargó">${h(x.viaje.usuario?.nombre)}</td>
