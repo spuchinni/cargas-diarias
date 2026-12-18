@@ -74,10 +74,14 @@ function aviso(txt, malo) {
 const estadoTramo = (v, t) => S.cruce.porCarga[claveTramo(v, t)] || {};
 
 // El viaje termina solo cuando llega a base (ADA CTES): con "Cerrar viaje" o porque la planilla de HR lo visó.
-// Una entrega directa a cliente no lo cierra: el camión sigue y se le pueden agregar tramos.
+// En los propios (ADA) una entrega directa a cliente no lo cierra: el camión sigue y se le pueden agregar tramos.
+// En los de terceros no se agregan tramos: la entrega directa del último tramo cierra el viaje.
+const siguePuede = v => v.tipo !== 'tercero';
+const cierraEntrega = v => !siguePuede(v) && !!v.tramos?.at(-1)?.entrega?.fecha && !v.recepcion?.fecha;
 function estadoViaje(v) {
   const t = v.tramos?.at(-1);
   if (!t) return 'enruta';
+  if (cierraEntrega(v)) return 'entregado';
   const e = estadoTramo(v, t).estado;
   if (v.cerrado) {
     if (v.recepcion?.fecha) return diasHabiles(desdeCuando(t), v.recepcion.fecha) * 24 <= LIMITE_HS ? 'visado' : 'demora';
@@ -263,8 +267,14 @@ function autoCerrar() {
     if (cerrando.has(v.id)) continue;
     const t = v.tramos?.at(-1) || {};
     const e = estadoTramo(v, t).estado;
-    // la versión anterior cerraba solo al entregar a un cliente: esos se reabren
-    if (v.cerrado && !v.recepcion?.fecha && !vaABase(t)) {
+    // tercero con entrega directa en el último tramo: se cierra
+    if (!v.cerrado && cierraEntrega(v)) {
+      cerrando.add(v.id);
+      Datos.guardarViaje({ id: v.id, cerrado: true }, S.yo).catch(() => cerrando.delete(v.id));
+      continue;
+    }
+    // la versión anterior cerraba solo al entregar a un cliente (también en los propios): esos se reabren
+    if (v.cerrado && !v.recepcion?.fecha && !vaABase(t) && !cierraEntrega(v)) {
       cerrando.add(v.id);
       Datos.guardarViaje({ id: v.id, cerrado: false }, S.yo).catch(() => {}).finally(() => cerrando.delete(v.id));
       continue;
@@ -411,10 +421,10 @@ function tarjetaViaje(v) {
       <ol class="tramos">${tramos}</ol>
       ${v.recepcion?.fecha ? `<p class="recibido">✅ Recibido en ADA el ${fechaAr(v.recepcion.fecha)}${v.recepcion.hr ? ` · HR ${h(v.recepcion.hr)}` : ''} <small>(cerrado por ${h(v.recepcion.por || '')})</small></p>` : ''}
       <div class="vc-acciones">
-        ${abierto ? `<a class="boton chico" href="#viaje?sigue=${encodeURIComponent(v.id)}">${ICO.mas} Sigue viaje</a>` : ''}
+        ${abierto && siguePuede(v) ? `<a class="boton chico" href="#viaje?sigue=${encodeURIComponent(v.id)}">${ICO.mas} Sigue viaje</a>` : ''}
         ${esRobot() ? '' : `<a class="boton chico editar" href="#viaje?id=${encodeURIComponent(v.id)}">${ICO.lapiz} Editar</a>`}
         ${abierto ? `<button class="boton chico cerrar" data-id="${h(v.id)}">${ICO.ok} Cerrar viaje</button>` : ''}
-        ${v.cerrado && v.recepcion?.fecha && !esRobot() ? `<button class="boton chico reabrir" data-id="${h(v.id)}">↺ Reabrir viaje</button>` : ''}
+        ${v.cerrado && (v.recepcion?.fecha || cierraEntrega(v)) && !esRobot() ? `<button class="boton chico reabrir" data-id="${h(v.id)}">↺ Reabrir viaje</button>` : ''}
       </div>
     </div></div>
   </article>`;
@@ -562,10 +572,10 @@ function pantallaDetalle() {
           <td class="acciones">${puedeEntregar(v, t) && !esRobot() ? botonEntregar(v, t) : ''}</td></tr>`;
         }).join('')}</tbody></table></div>
       <div class="vc-acciones det-acciones">
-        ${abierto ? `<a class="boton" href="#viaje?sigue=${encodeURIComponent(v.id)}">${ICO.mas} Sigue viaje (agregar tramo)</a>` : ''}
+        ${abierto && siguePuede(v) ? `<a class="boton" href="#viaje?sigue=${encodeURIComponent(v.id)}">${ICO.mas} Sigue viaje (agregar tramo)</a>` : ''}
         ${esRobot() ? '' : `<a class="boton editar" href="#viaje?id=${encodeURIComponent(v.id)}">${ICO.lapiz} Editar</a>`}
         ${abierto ? `<button class="boton cerrar" data-id="${h(v.id)}">${ICO.ok} Cerrar viaje</button>` : ''}
-        ${v.cerrado && v.recepcion?.fecha && !esRobot() ? `<button class="boton reabrir" data-id="${h(v.id)}">↺ Reabrir viaje</button>` : ''}
+        ${v.cerrado && (v.recepcion?.fecha || cierraEntrega(v)) && !esRobot() ? `<button class="boton reabrir" data-id="${h(v.id)}">↺ Reabrir viaje</button>` : ''}
       </div>
     </section>`;
   }
@@ -605,9 +615,13 @@ function cerrarViaje(v) {
 // Reabrir = deshacer un "Cerrar viaje" hecho por error: vuelve a estar en ruta / pendiente.
 // (Si la planilla de HR ya muestra la recepción en ADA, se vuelve a cerrar solo.)
 async function reabrirViaje(v) {
-  if (!v || !confirm(`¿Reabrir el viaje de ${fletero(v.fletero) || 'este transporte'}? Se borra la recepción en ADA del ${fechaAr(v.recepcion?.fecha)}.`)) return;
+  if (!v) return;
+  const ent = cierraEntrega(v), t = v.tramos.at(-1);
+  if (!confirm(`¿Reabrir el viaje de ${fletero(v.fletero) || 'este transporte'}? ` + (ent
+    ? `Se borra la entrega al cliente del ${fechaAr(t.entrega.fecha)}.` : `Se borra la recepción en ADA del ${fechaAr(v.recepcion?.fecha)}.`))) return;
   try {
-    await Datos.guardarViaje({ id: v.id, cerrado: false, recepcion: null }, S.yo);
+    await Datos.guardarViaje(ent ? { id: v.id, cerrado: false, tramos: v.tramos.map(x => x.id === t.id ? { ...x, entrega: null } : x) }
+      : { id: v.id, cerrado: false, recepcion: null }, S.yo);
     aviso('Viaje reabierto.');
   } catch (er) { aviso('No se pudo reabrir: ' + er.message, true); }
 }

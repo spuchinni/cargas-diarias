@@ -1096,6 +1096,13 @@ Private Function EstadoViaje(ByVal v As Object, ByVal porCarga As Object) As Str
     If Lista(v, "tramos").Count = 0 Then EstadoViaje = "enruta": Exit Function
     Set t = v("tramos")(v("tramos").Count)
     e = Txt(EstadoDe(porCarga, Txt(v, "id") & ":" & Txt(t, "id")), "estado")
+    ' terceros: la entrega directa del ultimo tramo cierra el viaje (no se agregan tramos)
+    Set rec = Obj(v, "recepcion")
+    If Txt(v, "tipo") = "tercero" And Not Obj(t, "entrega") Is Nothing Then
+        Dim recibido As Boolean
+        If Not rec Is Nothing Then recibido = Len(Txt(rec, "fecha")) > 0
+        If Len(Txt(t("entrega"), "fecha")) > 0 And Not recibido Then EstadoViaje = "entregado": Exit Function
+    End If
     If EsVerdad(v, "cerrado") Then
         Set rec = Obj(v, "recepcion")
         If Not rec Is Nothing Then
