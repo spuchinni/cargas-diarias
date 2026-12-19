@@ -451,8 +451,11 @@ body.navidad .esquina{display:block;position:fixed;right:8px;bottom:4px;z-index:
 .kpi.apagado { opacity: .45; }
 .kpi.apagado.activo { border-color: transparent; }
 /* pesebre (desde el 25/12): esquina de abajo a la izquierda; la estrella brilla y el ángel aletea */
-body.navidad .esquina.izq{right:auto;left:8px;bottom:8px}
-.pesebre{position:relative;width:270px;border-radius:10px;overflow:hidden;border:3px solid #6b4a2b;box-shadow:0 0 0 1px #f3d9a466}
+body.navidad .esquina.izq{right:auto;left:0;bottom:0;filter:none}
+.pesebre{position:relative;width:300px;overflow:hidden;
+  /* se funde con el fondo: los bordes se van haciendo transparentes */
+  --fx:linear-gradient(90deg,transparent,#000 20%,#000 80%,transparent);--fy:linear-gradient(transparent,#000 9%,#000 78%,transparent);
+  -webkit-mask:var(--fx),var(--fy);-webkit-mask-composite:source-in;mask:var(--fx),var(--fy);mask-composite:intersect}
 .pesebre img{width:100%;height:auto;display:block}
 .pesebre .ala{position:absolute;width:auto}
 .pesebre .ala.izq{left:38.79%;top:16.14%;width:9.48%;transform-origin:92% 64%;animation:aleteaIzq 1.4s ease-in-out infinite}
@@ -465,5 +468,5 @@ body.navidad .esquina.izq{right:auto;left:8px;bottom:8px}
   -webkit-mask:radial-gradient(circle,#000 10%,transparent 70%);mask:radial-gradient(circle,#000 10%,transparent 70%);animation:giraRayos 8s linear infinite;mix-blend-mode:screen}
 @keyframes brillaEstrella{from{opacity:.55;transform:translate(-50%,-50%) scale(.85)}to{opacity:1;transform:translate(-50%,-50%) scale(1.15)}}
 @keyframes giraRayos{to{transform:translate(-50%,-50%) rotate(360deg)}}
-@media(max-width:800px){.pesebre{width:150px;border-width:2px}}
+@media(max-width:800px){.pesebre{width:170px}}
 @media(prefers-reduced-motion:reduce){.pesebre .ala,.pesebre .brillo,.pesebre .rayos{animation:none}}
