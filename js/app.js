@@ -12,6 +12,7 @@ const S = {
   desde: sumarDias(hoy(), -60),            // período que se baja de la base (más los viajes abiertos)
   filtro: { desde: sumarDias(hoy(), -15), hasta: '', fletero: '', tipo: '', estado: '', texto: '' },
   pestaña: 'faltan',
+  buscar: '', bDesde: '', bHasta: '',       // buscador de Inicio (sin fechas = todos los viajes)
   cruce: { porCarga: {}, sobrantes: [], hasta: '' },
 };
 let bajas = [];
@@ -469,6 +470,7 @@ function pantallaInicio() {
   const demorados = grupos.faltan.l.filter(v => ['demorado', 'sinrecepcion'].includes(estadoViaje(v))).length;
   const g = grupos[S.pestaña] || grupos.faltan;
   const h0 = new Date().getHours();
+  const foco = document.activeElement?.name;
   $('#app').innerHTML = `
   <div class="saludo">
     <div><h1>${h0 < 12 ? 'Buen día' : h0 < 20 ? 'Buenas tardes' : 'Buenas noches'}, ${h(S.yo.nombre.split(' ')[0])}</h1>
@@ -481,11 +483,48 @@ function pantallaInicio() {
       <span class="k-ico">${x.ico}</span><span class="k-num">${x.l.length}</span><span class="k-txt">${x.txt}<small>${x.sub}</small></span>
       ${k === 'faltan' && demorados ? `<span class="k-alerta">${demorados} demorado${demorados > 1 ? 's' : ''}</span>` : ''}</button>`).join('')}
   </div>
-  <section class="lista-viajes">
-    ${g.l.length ? `<div class="grilla">${g.l.map(g.tarjeta || tarjetaViaje).join('')}</div>` : `<div class="vacio-grande"><span>${g.ico}</span><p>${g.vacio}</p>
-      ${S.viajes.length || esRobot() ? '' : `<a class="primario" href="#viaje">${ICO.mas} Cargar el primer viaje</a>`}</div>`}
-  </section>`;
-  document.querySelectorAll('.kpi').forEach(b => (b.onclick = () => { S.pestaña = b.dataset.k; pantallaInicio(); }));
+  <form class="buscador" id="fBuscar" role="search">
+    <input type="search" name="q" value="${h(S.buscar)}" placeholder="Buscar viaje: embarque, transporte, chofer, lugar…" aria-label="Buscar viaje" autocomplete="off">
+    <label>Desde <input type="date" name="bDesde" value="${h(S.bDesde)}"></label>
+    <label>Hasta <input type="date" name="bHasta" value="${h(S.bHasta)}"></label>
+  </form>
+  <section class="lista-viajes" id="listaInicio"></section>`;
+  const listar = () => {
+    const q = norm(S.buscar.trim()), busca = !!(q || S.bDesde || S.bHasta);
+    document.querySelectorAll('.kpi').forEach(b => b.classList.toggle('apagado', busca));
+    if (busca) {
+      // Sin "Desde" busca en todos los viajes: la primera vez baja también los viejos (normalmente solo hay 60 días).
+      const piso = S.bDesde || '2000-01-01';
+      if (piso < S.desde) { S.desde = piso; $('#listaInicio').innerHTML = '<p class="info">Buscando…</p>'; suscribir(); return; }
+      const l = buscarViajes(q, S.bDesde, S.bHasta);
+      const rango = S.bDesde || S.bHasta ? ` · ${S.bDesde ? 'desde el ' + fechaAr(S.bDesde) : ''}${S.bDesde && S.bHasta ? ' ' : ''}${S.bHasta ? 'hasta el ' + fechaAr(S.bHasta) : ''}` : ' · todas las fechas';
+      $('#listaInicio').innerHTML = `<p class="info">${l.length ? `${l.length} viaje${l.length > 1 ? 's' : ''}` : 'Ningún viaje'}${q ? ` con “${h(S.buscar.trim())}”` : ''}${rango}.</p>` +
+        (l.length ? `<div class="grilla">${l.map(tarjetaViaje).join('')}</div>` : '');
+      return;
+    }
+    $('#listaInicio').innerHTML = g.l.length ? `<div class="grilla">${g.l.map(g.tarjeta || tarjetaViaje).join('')}</div>` : `<div class="vacio-grande"><span>${g.ico}</span><p>${g.vacio}</p>
+      ${S.viajes.length || esRobot() ? '' : `<a class="primario" href="#viaje">${ICO.mas} Cargar el primer viaje</a>`}</div>`;
+    activarFormsEmb();
+  };
+  const fB = $('#fBuscar'), qIn = fB.q;
+  fB.oninput = () => { S.buscar = qIn.value; S.bDesde = fB.bDesde.value; S.bHasta = fB.bHasta.value; listar(); };
+  qIn.onkeydown = e => { if (e.key === 'Escape') { S.buscar = qIn.value = ''; listar(); } };
+  fB.onsubmit = e => { e.preventDefault(); qIn.blur(); };
+  // si llegan datos mientras escribe, no pierde el campo
+  if (foco && fB[foco]) { fB[foco].focus(); if (foco === 'q') qIn.setSelectionRange(99, 99); }
+  listar();
+  document.querySelectorAll('.kpi').forEach(b => (b.onclick = () => { S.pestaña = b.dataset.k; S.buscar = S.bDesde = S.bHasta = ''; pantallaInicio(); }));
+}
+
+// Buscador de Inicio: todos los viajes (con algún tramo entre Desde y Hasta, si se ponen) (abiertos y cerrados), los más nuevos primero.
+function buscarViajes(q, desde, hasta) {
+  return S.viajes.filter(v => (!desde && !hasta || (v.tramos || []).some(t => (!desde || t.fecha >= desde) && (!hasta || t.fecha <= hasta))) &&
+    norm([fletero(v.fletero), chofer(v.chofer), TIPOS[v.tipo]?.nombre, v.recepcion?.hr, v.usuario?.nombre,
+    ...(v.tramos || []).flatMap(t => [lugares(t.origenes), lugares(t.destinos), t.embarque, t.aclaracion, t.entrega?.nota])].join(' ')).includes(q))
+    .sort((a, b) => (b.ultima || '').localeCompare(a.ultima || ''));
+}
+
+function activarFormsEmb() {
   document.querySelectorAll('.form-emb').forEach(f => (f.onsubmit = async e => {
     e.preventDefault();
     const emb = f.emb.value.trim();
