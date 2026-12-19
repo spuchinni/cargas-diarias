@@ -483,8 +483,8 @@ function pantallaInicio() {
       <span class="k-ico">${x.ico}</span><span class="k-num">${x.l.length}</span><span class="k-txt">${x.txt}<small>${x.sub}</small></span>
       ${k === 'faltan' && demorados ? `<span class="k-alerta">${demorados} demorado${demorados > 1 ? 's' : ''}</span>` : ''}</button>`).join('')}
   </div>
-  <form class="buscador" id="fBuscar" role="search">
-    <input type="search" name="q" value="${h(S.buscar)}" placeholder="Buscar viaje: embarque, transporte, chofer, lugar…" aria-label="Buscar viaje" autocomplete="off">
+  <form class="buscador" id="fBuscar">
+    <span class="b-txt">Buscar entre fechas (opcional)</span>
     <label>Desde <input type="date" name="bDesde" value="${h(S.bDesde)}"></label>
     <label>Hasta <input type="date" name="bHasta" value="${h(S.bHasta)}"></label>
   </form>
@@ -506,14 +506,29 @@ function pantallaInicio() {
       ${S.viajes.length || esRobot() ? '' : `<a class="primario" href="#viaje">${ICO.mas} Cargar el primer viaje</a>`}</div>`;
     activarFormsEmb();
   };
-  const fB = $('#fBuscar'), qIn = fB.q;
-  fB.oninput = () => { S.buscar = qIn.value; S.bDesde = fB.bDesde.value; S.bHasta = fB.bHasta.value; listar(); };
-  qIn.onkeydown = e => { if (e.key === 'Escape') { S.buscar = qIn.value = ''; listar(); } };
-  fB.onsubmit = e => { e.preventDefault(); qIn.blur(); };
-  // si llegan datos mientras escribe, no pierde el campo
-  if (foco && fB[foco]) { fB[foco].focus(); if (foco === 'q') qIn.setSelectionRange(99, 99); }
+  const fB = $('#fBuscar');
+  fB.oninput = () => { S.bDesde = fB.bDesde.value; S.bHasta = fB.bHasta.value; listar(); };
+  fB.onsubmit = e => e.preventDefault();
+  // si llegan datos mientras pone una fecha, no pierde el campo
+  if (foco && fB[foco]) fB[foco].focus();
+  listarInicio = listar;
   listar();
-  document.querySelectorAll('.kpi').forEach(b => (b.onclick = () => { S.pestaña = b.dataset.k; S.buscar = S.bDesde = S.bHasta = ''; pantallaInicio(); }));
+  document.querySelectorAll('.kpi').forEach(b => (b.onclick = () => { S.pestaña = b.dataset.k; S.buscar = S.bDesde = S.bHasta = $('#buscarBarra').value = ''; pantallaInicio(); }));
+}
+
+// Buscador de la barra de arriba: muestra los resultados en Inicio (si está en otra pantalla, lo lleva a Inicio).
+let listarInicio = null;
+{
+  const bb = $('#buscarBarra');
+  bb.oninput = () => {
+    S.buscar = bb.value;
+    if (ruta() !== 'inicio') { if (bb.value.trim()) location.hash = 'inicio'; return; }
+    listarInicio?.();
+  };
+  bb.onkeydown = e => {
+    if (e.key === 'Escape') { S.buscar = bb.value = ''; if (ruta() === 'inicio') listarInicio?.(); }
+    if (e.key === 'Enter') bb.blur();
+  };
 }
 
 // Buscador de Inicio: todos los viajes (con algún tramo entre Desde y Hasta, si se ponen) (abiertos y cerrados), los más nuevos primero.
