@@ -15,7 +15,15 @@
 <body class="fuera">
 <header id="barra" hidden>
   <a href="#inicio" class="marca"><img src="img/ada.png" alt="" width="32" height="32"> <span>Gestión de Cargas</span></a>
-  <input type="search" id="buscarBarra" placeholder="Buscar viaje: embarque, transporte, chofer, lugar…" aria-label="Buscar viaje" autocomplete="off">
+  <div class="busca-barra">
+    <input type="search" id="buscarBarra" placeholder="Buscar viaje: embarque, transporte, chofer, lugar…" aria-label="Buscar viaje" autocomplete="off">
+    <button id="fechasBtn" class="boton-barra" type="button" aria-haspopup="true" aria-expanded="false" title="Buscar entre fechas"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg> <span id="fechasTxt">Fechas</span></button>
+    <div id="fechasPop" hidden>
+      <label>Desde <input type="date" id="bDesde"></label>
+      <label>Hasta <input type="date" id="bHasta"></label>
+      <button type="button" id="fechasBorrar">Todas las fechas</button>
+    </div>
+  </div>
   <span id="quien"></span>
   <a href="#inicio" class="boton-barra" title="Inicio"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/></svg> <span>Inicio</span></a>
   <div class="menu">

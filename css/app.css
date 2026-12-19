@@ -443,13 +443,18 @@ body.navidad .esquina{display:block;position:fixed;right:8px;bottom:4px;z-index:
 .tag.poner-emb.falta { background: none; border: 1px dashed var(--marca); }
 
 /* buscador de Inicio */
-.buscador { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: end; margin: -6px 0 16px; }
-.buscador .b-txt { font-size: 13px; color: var(--suave); align-self: center; }
-#buscarBarra { flex: 0 1 420px; min-width: 0; margin-right: auto; padding: 8px 14px; font-size: 15px; border: 0; border-radius: 10px;
+.busca-barra { position: relative; flex: 0 1 540px; min-width: 0; margin-right: auto; display: flex; gap: 6px; align-items: center; }
+#fechasBtn { flex: none; white-space: nowrap; }
+#fechasBtn.activo { background: #ffd54f; color: #1b2430; }
+#fechasPop { position: absolute; top: calc(100% + 8px); right: 0; z-index: 6; display: flex; gap: 10px; align-items: end; flex-wrap: wrap;
+  background: var(--tarjeta); color: var(--texto); border: 1px solid var(--borde); border-radius: 12px; padding: 12px; box-shadow: 0 10px 30px rgba(0,0,0,.18); }
+#fechasPop[hidden] { display: none; }
+#fechasPop label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--suave); }
+#fechasPop input { padding: 7px; border: 1px solid var(--borde); border-radius: 8px; background: var(--tarjeta); color: var(--texto); }
+#fechasPop button { padding: 8px 12px; border: 1px solid var(--borde); border-radius: 8px; background: none; color: var(--texto); cursor: pointer; }
+#buscarBarra { flex: 1 1 auto; min-width: 0; padding: 8px 14px; font-size: 15px; border: 0; border-radius: 10px;
   background: rgba(255,255,255,.92); color: #1b2430; }
 #buscarBarra::placeholder { color: #5f6b7a; }
-.buscador label { display: flex; flex-direction: column; font-size: 12px; color: var(--suave); }
-.buscador input[type=date] { padding: 8px; border: 1px solid var(--borde); border-radius: 10px; background: var(--tarjeta); color: var(--texto); }
 .kpi.apagado { opacity: .45; }
 .kpi.apagado.activo { border-color: transparent; }
 /* pesebre (desde el 25/12): esquina de abajo a la izquierda; la estrella brilla y el ángel aletea */
@@ -473,4 +478,4 @@ body.navidad .esquina.izq{right:auto;left:0;bottom:0;filter:none}
 @keyframes giraRayos{to{transform:translate(-50%,-50%) rotate(360deg)}}
 @media(max-width:800px){.pesebre,.pesebre-caja{width:170px}}
 @media(prefers-reduced-motion:reduce){.pesebre .ala,.pesebre-caja .brillo,.pesebre-caja .rayos{animation:none}}
-@media(max-width:800px){.buscador .b-txt{flex-basis:100%}.buscador label{flex:1}}
+@media(max-width:800px){#fechasPop{position:fixed;top:58px;left:8px;right:8px}#fechasPop label{flex:1}}

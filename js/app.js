@@ -483,11 +483,6 @@ function pantallaInicio() {
       <span class="k-ico">${x.ico}</span><span class="k-num">${x.l.length}</span><span class="k-txt">${x.txt}<small>${x.sub}</small></span>
       ${k === 'faltan' && demorados ? `<span class="k-alerta">${demorados} demorado${demorados > 1 ? 's' : ''}</span>` : ''}</button>`).join('')}
   </div>
-  <form class="buscador" id="fBuscar">
-    <span class="b-txt">Buscar entre fechas (opcional)</span>
-    <label>Desde <input type="date" name="bDesde" value="${h(S.bDesde)}"></label>
-    <label>Hasta <input type="date" name="bHasta" value="${h(S.bHasta)}"></label>
-  </form>
   <section class="lista-viajes" id="listaInicio"></section>`;
   const listar = () => {
     const q = norm(S.buscar.trim()), busca = !!(q || S.bDesde || S.bHasta);
@@ -506,18 +501,13 @@ function pantallaInicio() {
       ${S.viajes.length || esRobot() ? '' : `<a class="primario" href="#viaje">${ICO.mas} Cargar el primer viaje</a>`}</div>`;
     activarFormsEmb();
   };
-  const fB = $('#fBuscar');
-  fB.oninput = () => { S.bDesde = fB.bDesde.value; S.bHasta = fB.bHasta.value; listar(); };
-  fB.onsubmit = e => e.preventDefault();
-  // si llegan datos mientras pone una fecha, no pierde el campo
-  if (foco && fB[foco]) fB[foco].focus();
   listarInicio = listar;
   listar();
-  document.querySelectorAll('.kpi').forEach(b => (b.onclick = () => { S.pestaña = b.dataset.k; S.buscar = S.bDesde = S.bHasta = $('#buscarBarra').value = ''; pantallaInicio(); }));
+  document.querySelectorAll('.kpi').forEach(b => (b.onclick = () => { S.pestaña = b.dataset.k; limpiarBusqueda(); pantallaInicio(); }));
 }
 
 // Buscador de la barra de arriba: muestra los resultados en Inicio (si está en otra pantalla, lo lleva a Inicio).
-let listarInicio = null;
+let listarInicio = null, limpiarBusqueda = () => {};
 {
   const bb = $('#buscarBarra');
   bb.oninput = () => {
@@ -529,6 +519,22 @@ let listarInicio = null;
     if (e.key === 'Escape') { S.buscar = bb.value = ''; if (ruta() === 'inicio') listarInicio?.(); }
     if (e.key === 'Enter') bb.blur();
   };
+  // Botón de fechas al lado del buscador: abre Desde / Hasta
+  const fb = $('#fechasBtn'), pop = $('#fechasPop'), de = $('#bDesde'), ha = $('#bHasta');
+  const abrir = si => { pop.hidden = !si; fb.setAttribute('aria-expanded', String(si)); };
+  fb.onclick = e => { e.stopPropagation(); abrir(pop.hidden); };
+  document.addEventListener('click', e => { if (!e.target.closest('.busca-barra')) abrir(false); });
+  const fechas = () => {
+    S.bDesde = de.value; S.bHasta = ha.value;
+    const corta = f => fechaAr(f).slice(0, 5);
+    $('#fechasTxt').textContent = S.bDesde || S.bHasta ? `${S.bDesde ? corta(S.bDesde) : '…'} a ${S.bHasta ? corta(S.bHasta) : 'hoy'}` : 'Fechas';
+    fb.classList.toggle('activo', !!(S.bDesde || S.bHasta));
+    if (ruta() !== 'inicio') { if (S.bDesde || S.bHasta) location.hash = 'inicio'; return; }
+    listarInicio?.();
+  };
+  de.onchange = ha.onchange = fechas;
+  $('#fechasBorrar').onclick = () => { de.value = ha.value = ''; fechas(); abrir(false); };
+  limpiarBusqueda = () => { S.buscar = bb.value = de.value = ha.value = ''; fechas(); };
 }
 
 // Buscador de Inicio: todos los viajes (con algún tramo entre Desde y Hasta, si se ponen) (abiertos y cerrados), los más nuevos primero.
