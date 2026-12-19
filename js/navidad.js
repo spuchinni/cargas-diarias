@@ -106,5 +106,13 @@ if (temporada) {
   esq.innerHTML='<div class="arbol-ada"><img src="img/arbol-ada.webp" alt=""><i class="halo"></i>'
     +LUCES.map(([x,y])=>`<i class="luz" style="left:${x}%;top:${y}%;animation-duration:${(1.2+Math.random()*1.8).toFixed(2)}s;animation-delay:${(-Math.random()*3).toFixed(2)}s"></i>`).join('')+'</div>';
   document.body.appendChild(esq);
+  // Pesebre en la esquina de abajo a la izquierda, desde el 25 de diciembre: la estrella brilla y el ángel aletea
+  if ((mes === 11 && dia >= 25) || mes === 0 || location.search.includes('pesebre')) {
+    const p = document.createElement('div'); p.className = 'esquina izq'; p.setAttribute('aria-hidden', 'true');
+    p.innerHTML = '<div class="pesebre"><img src="img/pesebre.webp" alt="">'
+      + '<img class="ala izq" src="img/pesebre-ala-izq.webp" alt=""><img class="ala der" src="img/pesebre-ala-der.webp" alt="">'
+      + '<i class="brillo"></i><i class="rayos"></i></div>';
+    document.body.appendChild(p);
+  }
   aplicar(!leer());
 }

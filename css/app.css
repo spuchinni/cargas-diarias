@@ -450,3 +450,20 @@ body.navidad .esquina{display:block;position:fixed;right:8px;bottom:4px;z-index:
 .buscador input[type=date] { padding: 8px; border: 1px solid var(--borde); border-radius: 10px; background: var(--tarjeta); color: var(--texto); }
 .kpi.apagado { opacity: .45; }
 .kpi.apagado.activo { border-color: transparent; }
+/* pesebre (desde el 25/12): esquina de abajo a la izquierda; la estrella brilla y el ángel aletea */
+body.navidad .esquina.izq{right:auto;left:8px;bottom:8px}
+.pesebre{position:relative;width:270px;border-radius:10px;overflow:hidden;border:3px solid #6b4a2b;box-shadow:0 0 0 1px #f3d9a466}
+.pesebre img{width:100%;height:auto;display:block}
+.pesebre .ala{position:absolute;width:auto}
+.pesebre .ala.izq{left:38.79%;top:16.14%;width:9.48%;transform-origin:92% 64%;animation:aleteaIzq 1.4s ease-in-out infinite}
+.pesebre .ala.der{left:51.44%;top:17.46%;width:7.85%;transform-origin:6% 63%;animation:aleteaDer 1.4s ease-in-out infinite}
+@keyframes aleteaIzq{0%,100%{transform:rotate(0) scaleX(1)}50%{transform:rotate(9deg) scaleX(.9)}}
+@keyframes aleteaDer{0%,100%{transform:rotate(0) scaleX(1)}50%{transform:rotate(-9deg) scaleX(.9)}}
+.pesebre .brillo,.pesebre .rayos{position:absolute;left:50%;top:10.3%;transform:translate(-50%,-50%);pointer-events:none}
+.pesebre .brillo{width:22%;aspect-ratio:1;border-radius:50%;background:radial-gradient(circle,#fff 0 7%,#fff7d0cc 16%,#ffe58a55 35%,transparent 68%);animation:brillaEstrella 1.8s ease-in-out infinite alternate}
+.pesebre .rayos{width:30%;aspect-ratio:1;background:conic-gradient(from 0deg,transparent 0 40deg,#fff8d888 45deg,transparent 50deg 85deg,#fff8d866 90deg,transparent 95deg 130deg,#fff8d888 135deg,transparent 140deg 175deg,#fff8d866 180deg,transparent 185deg 220deg,#fff8d888 225deg,transparent 230deg 265deg,#fff8d866 270deg,transparent 275deg 310deg,#fff8d888 315deg,transparent 320deg 355deg,#fff8d866 360deg);
+  -webkit-mask:radial-gradient(circle,#000 10%,transparent 70%);mask:radial-gradient(circle,#000 10%,transparent 70%);animation:giraRayos 8s linear infinite;mix-blend-mode:screen}
+@keyframes brillaEstrella{from{opacity:.55;transform:translate(-50%,-50%) scale(.85)}to{opacity:1;transform:translate(-50%,-50%) scale(1.15)}}
+@keyframes giraRayos{to{transform:translate(-50%,-50%) rotate(360deg)}}
+@media(max-width:800px){.pesebre{width:150px;border-width:2px}}
+@media(prefers-reduced-motion:reduce){.pesebre .ala,.pesebre .brillo,.pesebre .rayos{animation:none}}
