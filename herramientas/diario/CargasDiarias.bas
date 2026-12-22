@@ -96,7 +96,7 @@ Fallo:
 End Sub
 
 ' La usa HRManuales.bas (cliente 0): los tramos entregados en la app que no estan en la planilla de HR, con los datos para
-' buscar su comprobante en el sistema: nums (N de embarque), fecha, entrega, transportes (nombre, alias y chofer), origen, destino.
+' buscar su comprobante en el sistema: nums (N de embarque), fecha, entrega, transportes (nombre, alias y chofer), origen, destino, enManual.
 Public Function ViajesParaBuscar() As Collection
     Dim res As New Collection, token As String, fleteros As Collection, lugaresCol As Collection, choferes As Collection
     Dim viajes As Collection, recs As Collection, cruce As Object, s As Variant, x As Object, d As Object, f As Variant
@@ -109,7 +109,7 @@ Public Function ViajesParaBuscar() As Collection
     Set viajes = UnirPorId(Consultar(token, "viajes", Filtro("ultima", "GREATER_THAN_OR_EQUAL", FsTexto(cfg("desdeHR")))), _
                            Consultar(token, "viajes", Filtro("cerrado", "EQUAL", "{""booleanValue"":false}")))
     Set recs = Consultar(token, "recepciones", Filtro("fecha", "GREATER_THAN_OR_EQUAL", FsTexto(SumarDias(cfg("desdeHR"), -5))))
-    Set hrManuales = New Collection
+    Set hrManuales = LeerHRManuales()
     Set nomL = Nombres(TodosLugares(lugaresCol)): Set nomC = Nombres(choferes)
     Set cruce = CalcularCruce(viajes, recs, fleteros, lugaresCol, Format$(Date, "yyyy-mm-dd"))
     For Each s In ViajesSinHR(cruce, TramosPlanos(viajes))
@@ -123,6 +123,7 @@ Public Function ViajesParaBuscar() As Collection
             Set d = NuevoDict()
             Set d("nums") = NumerosEmbarque(x("embarque"))
             Set d("transportes") = trans
+            d("enManual") = s("enManual")              ' ya esta en HR_manuales
             d("fecha") = FechaDe(x("fecha")): d("entrega") = FechaDe(s("fecha"))
             d("origen") = Unir(nomL, Lista(x("tramo"), "origenes")): d("destino") = Unir(nomL, Lista(x("tramo"), "destinos"))
             res.Add d

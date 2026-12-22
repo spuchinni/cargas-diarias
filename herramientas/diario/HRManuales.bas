@@ -6,7 +6,7 @@ Attribute VB_Name = "HRManuales"
 '
 '  - Solo LEE la base del sistema (SELECT) con la conexion de planilla_hr_recibidas.vbs.
 '  - Del cliente 0 (los que no son cuenta corriente) trae solo los que coinciden con un viaje entregado de la app sin HR:
-'    N de embarque, transporte (Adicional 1), cliente y destinatario.
+'    N de embarque, transporte (Adicional 1) y destinatario.
 '  - Agrega a HR_manuales.xlsx los embarques que falten (uno por embarque) y, en los que ya estan,
 '    solo completa celdas vacias: fecha de recepcion, transporte ("SIN TRANSPORTE") y valor.
 '    Nunca borra ni cambia lo que se cargo a mano.
@@ -91,7 +91,7 @@ Private Sub ElegirCliente0(ByVal viajes As Collection, ByVal filas As Collection
     Dim v As Variant, f As Variant, nn As Variant, falta As String, motivo As String, ok As Boolean, deCero As Object, g As Object
     Set deCero = CreateObject("Scripting.Dictionary")
     For Each v In viajes
-        motivo = "": ok = False
+        motivo = "": ok = v("enManual")              ' ya esta en HR_manuales: si no aparece en el cliente 0, no se avisa
         For Each f In filas
             For Each nn In v("nums")
                 If TieneNumero(Embarque(f("emb"), f("nro")), CStr(nn)) Then
@@ -103,6 +103,7 @@ Private Sub ElegirCliente0(ByVal viajes As Collection, ByVal filas As Collection
                         deCero(CStr(nn)) = True
                         Agrupar grupos, CStr(nn), f
                         Set g = grupos(CStr(nn))
+                        g("origen") = v("origen"): g("destino") = v("destino")    ' el remitente es CONTADO: el recorrido, de la app
                         If IsEmpty(g("recep")) Then g("recep") = v("entrega")     ' sin recepcion en el sistema: la entrega de la app
                     End If
                     Exit For
@@ -119,8 +120,9 @@ Private Sub ElegirCliente0(ByVal viajes As Collection, ByVal filas As Collection
     Next
 End Sub
 
-' "" si el comprobante es de ese viaje; si no, que es lo que no coincide: fecha (30 dias), transporte (Adicional 1),
-' cliente (remitente contra el origen) o destinatario (nombre o localidad contra el destino).
+' "" si el comprobante es de ese viaje; si no, que es lo que no coincide: fecha (30 dias), transporte (Adicional 1)
+' o destinatario (nombre o localidad contra el origen o el destino del viaje). El remitente no se mira: en el cliente 0 dice
+' CONTADO y la empresa va como destinatario (p. ej. 209: destinatario ROMANEO SRL, viaje ROMANEO SRL - OBERA -> MAIPU).
 Private Function NoCoincide(ByVal v As Object, ByVal f As Object) As String
     Dim t As Variant, tte As Boolean
     For Each t In v("transportes")
@@ -132,10 +134,8 @@ Private Function NoCoincide(ByVal v As Object, ByVal f As Object) As String
         NoCoincide = "la fecha (" & Format$(f("carga"), "dd/mm/yyyy") & ")"
     ElseIf Not tte Then
         NoCoincide = "el transporte (Adicional 1: '" & f("tte") & "')"
-    ElseIf Not MismaPalabra(v("origen"), f("rte")) Then
-        NoCoincide = "el cliente ('" & f("rte") & "' contra '" & v("origen") & "')"
-    ElseIf Not MismaPalabra(v("destino"), f("des") & " " & f("loc")) Then
-        NoCoincide = "el destinatario ('" & f("des") & " - " & f("loc") & "' contra '" & v("destino") & "')"
+    ElseIf Not MismaPalabra(v("origen") & " " & v("destino"), f("des") & " " & f("loc")) Then
+        NoCoincide = "el destinatario ('" & f("des") & " - " & f("loc") & "' contra '" & v("origen") & " -> " & v("destino") & "')"
     End If
 End Function
 
