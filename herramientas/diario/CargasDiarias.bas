@@ -1119,16 +1119,25 @@ Private Sub DatosViaje(ByRef salida() As Variant, ByVal i As Long, ByVal c0 As L
     End If
 End Sub
 
-' Factura de una HR: N (y cuantas HR cubre), neto y diferencia neto - valor de sus HR (de toda la factura).
+' Factura de una HR: N, la parte del neto que le toca y la diferencia contra su valor. Si la factura cubre varias HR, el neto se
+' reparte segun el valor de cada una (asi las columnas se pueden sumar) y al lado del N va cuantas HR cubre y el neto total.
 Private Sub DatosFactura(ByRef salida() As Variant, ByVal i As Long, ByVal c0 As Long, ByVal idRec As String, ByVal ctx As Object)
-    Dim f As Object, n As Long, valor As Double
+    Dim f As Object, n As Long, total As Double, valor As Double, parte As Double
     If Not ctx("facturaDe").Exists(idRec) Then salida(i, c0) = "Pendiente": Exit Sub
     Set f = ctx("facturaDe")(idRec)
     n = Lista(f, "hrs").Count
-    salida(i, c0) = Txt(f, "numero") & IIf(n > 1, " (" & n & " HR)", "")
-    salida(i, c0 + 1) = Num(f, "neto")
-    valor = ValorFactura(f, ctx)
-    If valor <> 0 Then salida(i, c0 + 2) = Num(f, "neto") - valor   ' sin valor de HR no hay contra que comparar
+    salida(i, c0) = Txt(f, "numero") & IIf(n > 1, " (" & n & " HR, neto total " & Format$(Num(f, "neto"), "#,##0.00") & ")", "")
+    total = ValorFactura(f, ctx)
+    If ctx("valorHR").Exists(idRec) Then valor = ctx("valorHR")(idRec)
+    If n <= 1 Then
+        valor = total: parte = Num(f, "neto")
+    ElseIf total <> 0 Then
+        parte = Num(f, "neto") * valor / total
+    Else
+        parte = Num(f, "neto") / n                ' ninguna HR tiene valor: en partes iguales
+    End If
+    salida(i, c0 + 1) = parte
+    If valor <> 0 Then salida(i, c0 + 2) = parte - valor   ' sin valor de HR no hay contra que comparar
 End Sub
 
 ' Valor de las HR de una factura: el de la planilla si esta; si no, el que se guardo al facturar.
@@ -1156,7 +1165,7 @@ Private Sub HojaHRRecibidas(ByVal wb As Workbook, ByVal datos As Variant, ByVal 
     ReDim salida(1 To filas.Count + sinHR.Count + 1, 1 To nC + 7)
     For c = 1 To nC: salida(1, c) = datos(1, c): Next
     salida(1, nC + 1) = "TRANSPORTE (APP)": salida(1, nC + 2) = "FECHA CARGA": salida(1, nC + 3) = "TRAMO (APP)": salida(1, nC + 4) = "ESTADO (APP)"
-    salida(1, nC + 5) = "FACTURA": salida(1, nC + 6) = "NETO FACTURA": salida(1, nC + 7) = "DIFERENCIA (NETO - HR)"
+    salida(1, nC + 5) = "FACTURA": salida(1, nC + 6) = "NETO (PARTE DE LA HR)": salida(1, nC + 7) = "DIFERENCIA (NETO - HR)"
     i = 1
     For Each f In filas
         i = i + 1

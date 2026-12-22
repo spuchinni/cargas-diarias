@@ -23,7 +23,8 @@ frena ningún programa nuevo.
    - **Viajes**: lo de arriba.
    - **HR recibidas**: la hoja "Planilla" de la planilla del sistema, con 4 columnas más: transporte, fecha de carga,
      tramo y estado del viaje de la app que le corresponde ("Sin viaje registrado" o "Anterior a la app" si no hay),
-     y 3 de facturación: factura (o "Pendiente"), neto facturado y diferencia neto − valor de sus HR (de toda la factura).
+     y 3 de facturación: factura (o "Pendiente"), neto y diferencia neto − valor de la HR. Si una
+     factura cubre varias HR, el neto se reparte según el valor de cada una (las columnas se pueden sumar).
      Los viajes entregados sin HR en la planilla van al final, con el valor "Pendiente".
      El Resumen suma "HR pendientes de facturación" y su valor (igual que la pantalla Facturación de la app).
    - **Detalle costclie**: el detalle de remitos de la planilla, con transporte, tramo y estado del viaje (por N° HM).
