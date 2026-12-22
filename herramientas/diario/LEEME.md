@@ -17,14 +17,17 @@ frena ningún programa nuevo.
 
    Pestañas, en orden:
    - **Resumen** (va primera): números del día (viajes y tramos cargados, entregados en ADA, entregas al cliente,
-     HR recibidas y su valor, pendientes, en ruta) y alertas: viajes demorados o sin recepción, y HR recibidas
-     sin viaje registrado desde que se usa la app.
+     HR recibidas y su valor, pendientes, en ruta) y alertas: viajes demorados o sin recepción; lo que
+     está en Saadis o en HR_manuales y no en la app (columna FUENTE); y al revés, lo entregado en la app que no está
+     en Saadis ni en HR_manuales. Una alerta sigue saliendo todos los días hasta que se resuelve.
    - **Viajes**: lo de arriba.
    - **HR recibidas**: la hoja "Planilla" de la planilla del sistema, con 4 columnas más: transporte, fecha de carga,
      tramo y estado del viaje de la app que le corresponde ("Sin viaje registrado" o "Anterior a la app" si no hay),
      y 3 de facturación: factura (o "Pendiente"), neto facturado y diferencia neto − valor de sus HR (de toda la factura).
-     El Resumen suma "HR pendientes de facturación" y su valor.
+     Los viajes entregados sin HR en la planilla van al final, con el valor "Pendiente".
+     El Resumen suma "HR pendientes de facturación" y su valor (igual que la pantalla Facturación de la app).
    - **Detalle costclie**: el detalle de remitos de la planilla, con transporte, tramo y estado del viaje (por N° HM).
+     Al final van las HR de `HR_manuales.xlsx` del mes que no están en ese detalle ("HR manual" en la primera columna).
    - **HR sin viaje**.
 
 4. **Manda el mail del reporte** con Outlook de esa PC (si en `config.ini` están `mailPara` y `mailCC`): el resumen

@@ -24,6 +24,7 @@ Private Const VENTANA_FLETERO As Long = 10
 Private Const VENTANA_EMBARQUE As Long = 30
 
 Private cfg As Object                 ' configuracion (config.ini)
+Private hrManuales As Collection     ' filas de HR_manuales.xlsx (los embarques cargados directo en el sistema)
 Private silencioso As Boolean         ' True = corre desde la tarea programada (sin carteles)
 Private mailKPIs As String, mailSecciones As String, mailHTML As String, mailAlertas As Long   ' cuerpo del mail (lo arma el Resumen)
 Private jsS As String, jsP As Long, jsBarra As Long   ' lector de JSON
@@ -38,7 +39,7 @@ Public Sub EjecutarProgramado()
 End Sub
 
 Private Sub Correr(ByVal sinCarteles As Boolean)
-    Dim hoyS As String, desde As String, token As String, subidas As Long
+    Dim hoyS As String, desde As String, desdeDatos As String, token As String, subidas As Long
     Dim fleteros As Collection, lugaresCol As Collection, choferes As Collection, viajes As Collection, recs As Collection
     Dim cruce As Object, filas As Long, libroHR As Object, facturas As Collection
     silencioso = sinCarteles
@@ -52,13 +53,18 @@ Private Sub Correr(ByVal sinCarteles As Boolean)
 
     token = Entrar(cfg("usuario"), cfg("clave"))
     Set libroHR = CargarPlanillaHR(token, subidas)
+    Set hrManuales = LeerHRManuales()
+    ' para el cruce y las alertas se bajan todos los viajes desde desdeHR (una alerta sin resolver no desaparece a los
+    ' "dias" dias); la pestana Viajes sigue mostrando solo los ultimos "dias"
+    desdeDatos = desde
+    If Len(cfg("desdeHR")) = 10 And cfg("desdeHR") < desdeDatos Then desdeDatos = cfg("desdeHR")
 
     Set fleteros = Consultar(token, "fleteros", "")
     Set lugaresCol = Consultar(token, "lugares", "")
     Set choferes = Consultar(token, "choferes", "")
-    Set viajes = UnirPorId(Consultar(token, "viajes", Filtro("ultima", "GREATER_THAN_OR_EQUAL", FsTexto(desde))), _
+    Set viajes = UnirPorId(Consultar(token, "viajes", Filtro("ultima", "GREATER_THAN_OR_EQUAL", FsTexto(desdeDatos))), _
                            Consultar(token, "viajes", Filtro("cerrado", "EQUAL", "{""booleanValue"":false}")))
-    Set recs = Consultar(token, "recepciones", Filtro("fecha", "GREATER_THAN_OR_EQUAL", FsTexto(SumarDias(desde, -5))))
+    Set recs = Consultar(token, "recepciones", Filtro("fecha", "GREATER_THAN_OR_EQUAL", FsTexto(SumarDias(desdeDatos, -5))))
     Set facturas = Consultar(token, "facturas", "")     ' facturas de los transportes (pantalla Facturacion de la app)
 
     Set cruce = CalcularCruce(viajes, recs, fleteros, lugaresCol, hoyS)
@@ -328,6 +334,130 @@ FalloHR:
     If Not res Is Nothing Then
         If res.Exists("recs") Then Set CargarPlanillaHR = res
     End If
+End Function
+
+' HR_manuales.xlsx (misma carpeta que la planilla de HR; la completa HRManuales.bas). Columnas: fecha de carga, fecha de
+' recepcion, N de HR, transporte, origen, destino, valor, remitos. Si no se puede leer, sigue sin ellas (queda en el log).
+Private Function LeerHRManuales() As Collection
+    Dim res As New Collection, carpeta As String, wb As Workbook, datos As Variant, i As Long, d As Object, emb As String
+    Set LeerHRManuales = res
+    On Error GoTo FalloManuales
+    carpeta = cfg("carpetaHR")
+    If Len(carpeta) = 0 Then Exit Function
+    If Right$(carpeta, 1) = "\" Then carpeta = Left$(carpeta, Len(carpeta) - 1)
+    If Dir(carpeta & "\HR_manuales.xlsx") = "" Then Escribir "Aviso: no encuentro HR_manuales.xlsx en " & carpeta & ".": Exit Function
+    Set wb = Workbooks.Open(Filename:=carpeta & "\HR_manuales.xlsx", UpdateLinks:=0, ReadOnly:=True, AddToMru:=False)
+    datos = HojaComoArray(wb.Worksheets(1))
+    wb.Close SaveChanges:=False: Set wb = Nothing
+    If UBound(datos, 2) < 8 Then Escribir "Aviso: HR_manuales.xlsx no tiene las 8 columnas esperadas; no se usa.": Exit Function
+    For i = 2 To UBound(datos, 1)
+        emb = Trim$(CStr(datos(i, 3) & ""))
+        If Len(emb) > 0 Then
+            Set d = NuevoDict()
+            d("embarque") = emb
+            Set d("_nums") = NumerosEmbarque(emb)
+            d("recep") = AFecha(datos(i, 2))
+            d("fecha") = d("recep")
+            If Len(d("fecha")) = 0 Then d("fecha") = AFecha(datos(i, 1))
+            d("fletero") = Trim$(CStr(datos(i, 4) & ""))
+            d("origen") = Trim$(CStr(datos(i, 5) & ""))
+            d("destino") = Trim$(CStr(datos(i, 6) & ""))
+            d("valor") = Null: d("remitos") = Null
+            If EsNumero(datos(i, 7)) Then d("valor") = CDbl(datos(i, 7))
+            If EsNumero(datos(i, 8)) Then d("remitos") = CDbl(datos(i, 8))
+            If Len(d("fecha")) > 0 And d("_nums").Count > 0 Then res.Add d
+        End If
+    Next
+    Exit Function
+FalloManuales:
+    Escribir "Aviso: problema con HR_manuales.xlsx (" & Err.Description & "). Se genera el Excel sin las HR manuales."
+    If Not wb Is Nothing Then wb.Close SaveChanges:=False
+End Function
+
+' La HR manual que tiene alguno de esos numeros, con fecha a VENTANA_EMBARQUE dias o menos. Nothing si no hay.
+Private Function ManualDe(ByVal nums As Collection, ByVal fecha As String) As Object
+    Dim m As Variant
+    Set ManualDe = Nothing
+    If nums.Count = 0 Then Exit Function
+    For Each m In hrManuales
+        If Abs(Dias(fecha, m("fecha"))) <= VENTANA_EMBARQUE Then
+            If Interseca(m("_nums"), nums) Then Set ManualDe = m: Exit Function
+        End If
+    Next
+End Function
+
+' El tramo de la app que tiene ese numero de embarque, con fecha a VENTANA_EMBARQUE dias o menos. Nothing si no hay.
+Private Function TramoDe(ByVal nums As Collection, ByVal fecha As String, ByVal tramos As Collection) As Object
+    Dim x As Variant
+    Set TramoDe = Nothing
+    If nums.Count = 0 Then Exit Function
+    For Each x In tramos
+        If Abs(Dias(fecha, x("fecha"))) <= VENTANA_EMBARQUE Then
+            If Interseca(NumerosEmbarque(x("embarque")), nums) Then Set TramoDe = x: Exit Function
+        End If
+    Next
+End Function
+
+' Lo que esta en el sistema o en HR_manuales y no en la app: las HR de la planilla sin viaje (sobrantes del cruce) y las
+' HR manuales que no estan en la planilla ni en ningun viaje. "fuente" dice de donde sale cada una.
+Private Function FaltanEnLaApp(ByVal cruce As Object, ByVal tramos As Collection) As Collection
+    Dim res As New Collection, r As Variant, m As Variant, esta As Boolean, d As Object
+    For Each r In cruce("sobrantes")
+        If r("fecha") >= cfg("desdeHR") Then
+            Set d = r
+            If ManualDe(d("_nums"), d("fecha")) Is Nothing Then d("fuente") = "Saadis" Else d("fuente") = "HR manual"
+            res.Add d
+        End If
+    Next
+    For Each m In hrManuales
+        If m("fecha") >= cfg("desdeHR") Then
+            esta = False
+            For Each r In cruce("recs")
+                If Abs(Dias(m("fecha"), r("fecha"))) <= VENTANA_EMBARQUE Then
+                    If Interseca(r("_nums"), m("_nums")) Then esta = True: Exit For
+                End If
+            Next
+            If Not esta Then
+                If TramoDe(m("_nums"), m("fecha"), tramos) Is Nothing Then
+                    Set d = m: d("fuente") = "HR manual"
+                    res.Add d
+                End If
+            End If
+        End If
+    Next
+    Set FaltanEnLaApp = res
+End Function
+
+' Tramos entregados (al cliente, o el viaje cerrado a mano) que no tienen HR en la planilla del sistema: lo mismo que la
+' app muestra en Facturacion como "Sin HR en la planilla" (sinHR en js/app.js). "enManual" = si esta en HR_manuales.
+Private Function ViajesSinHR(ByVal cruce As Object, ByVal tramos As Collection) As Collection
+    Dim res As New Collection, x As Variant, f As String, o As Object, r As Variant, tiene As Boolean, d As Object
+    Set ViajesSinHR = res
+    If cruce("recs").Count = 0 Then Exit Function
+    For Each x In tramos
+        If x("fecha") >= cfg("desdeHR") Then
+            f = ""
+            Set o = Obj(x("tramo"), "entrega")
+            If Not o Is Nothing Then f = Txt(o, "fecha")
+            If Len(f) = 0 And x("n") = x("viaje")("tramos").Count - 1 Then
+                Set o = Obj(x("viaje"), "recepcion")
+                If Not o Is Nothing Then f = Txt(o, "fecha")
+            End If
+            If Len(f) > 0 Then
+                tiene = False
+                For Each r In EstadoDe(cruce("porCarga"), x("id"))("recepciones")
+                    If r.Exists("id") Then tiene = True
+                Next
+                If Not tiene Then
+                    Set d = NuevoDict()
+                    d("id") = x("id"): d("fecha") = f
+                    Set d("x") = x
+                    d("enManual") = Not (ManualDe(NumerosEmbarque(x("embarque")), x("fecha")) Is Nothing)
+                    res.Add d
+                End If
+            End If
+        End If
+    Next
 End Function
 
 ' Todas las celdas usadas de una hoja, desde A1, como matriz.
@@ -660,6 +790,7 @@ Private Function CalcularCruce(ByVal viajes As Collection, ByVal recsIn As Colle
     Set res = NuevoDict()
     Set res("porCarga") = porCarga
     Set res("sobrantes") = sob
+    Set res("recs") = recs
     Set CalcularCruce = res
 End Function
 
@@ -730,6 +861,7 @@ Private Function GuardarExcel(ByVal viajes As Collection, ByVal cruce As Object,
     Dim datos() As Variant, tipoF() As Long, bloqueF() As Long, r As Variant
     Dim prim As Object, ult As Object, v As Object, ctx As Object, wsR As Worksheet
     Dim wb As Workbook, ws As Worksheet, ws2 As Worksheet, sob As Collection, lo As ListObject, tmpF As String
+    Dim planos As Collection, sinHR As Collection
 
     Set nomF = Nombres(fleteros): Set nomC = Nombres(choferes): Set nomL = Nombres(TodosLugares(lugaresCol))
     Set porCarga = cruce("porCarga")
@@ -826,44 +958,44 @@ Private Function GuardarExcel(ByVal viajes As Collection, ByVal cruce As Object,
     Loop
     ws.Outline.ShowLevels RowLevels:=1
 
-    Set sob = New Collection                ' HR sin viaje desde desdeHR
-    For Each x In cruce("sobrantes")
-        If x("fecha") >= cfg("desdeHR") Then sob.Add x
-    Next
+    Set planos = TramosPlanos(viajes)
+    Set sob = FaltanEnLaApp(cruce, planos)  ' en Saadis o HR manuales y no en la app, desde desdeHR
+    Set sinHR = ViajesSinHR(cruce, planos)  ' al reves: entregados en la app y sin HR en el sistema
     If sob.Count > 0 Then
         Set ws2 = wb.Worksheets.Add(After:=ws)
         ws2.Name = "HR sin viaje"
-        ReDim datos(0 To sob.Count, 1 To 5)
-        datos(0, 1) = "FECHA RECEP.": datos(0, 2) = "N" & ChrW(176) & " EMBARQUE": datos(0, 3) = "TRANSPORTE": datos(0, 4) = "VALOR": datos(0, 5) = "REMITOS"
+        ReDim datos(0 To sob.Count, 1 To 6)
+        datos(0, 1) = "FECHA RECEP.": datos(0, 2) = "N" & ChrW(176) & " EMBARQUE": datos(0, 3) = "TRANSPORTE": datos(0, 4) = "VALOR": datos(0, 5) = "REMITOS": datos(0, 6) = "FUENTE"
         i = 0
         For Each x In sob
             i = i + 1
             datos(i, 1) = AFechaExcel(Txt(x, "fecha")): datos(i, 2) = Txt(x, "embarque"): datos(i, 3) = Txt(x, "fletero")
             If EsNumero(x("valor")) Then datos(i, 4) = x("valor")
             If EsNumero(x("remitos")) Then datos(i, 5) = x("remitos")
+            datos(i, 6) = Txt(x, "fuente")
         Next
         ws2.Columns(2).NumberFormat = "@"
         ws2.Columns(3).NumberFormat = "@"
         ws2.Columns(1).NumberFormat = "dd/mm/yyyy"
         ws2.Columns(4).NumberFormat = "#,##0.00"
-        ws2.Range("A1").Resize(sob.Count + 1, 5).Value = datos
+        ws2.Range("A1").Resize(sob.Count + 1, 6).Value = datos
         ws2.Cells.Font.Name = "Calibri": ws2.Cells.Font.Size = 11
-        Set lo = ws2.ListObjects.Add(xlSrcRange, ws2.Range("A1").Resize(sob.Count + 1, 5), , xlYes)
+        Set lo = ws2.ListObjects.Add(xlSrcRange, ws2.Range("A1").Resize(sob.Count + 1, 6), , xlYes)
         lo.Name = "HRSinViaje"
         lo.TableStyle = "TableStyleMedium2"
-        Autoajustar ws2.Range("A1").Resize(sob.Count + 1, 5)
+        Autoajustar ws2.Range("A1").Resize(sob.Count + 1, 6)
         FijarEncabezado ws2
     End If
     FijarEncabezado ws
 
     ' pestanas de la planilla de HR (con su viaje de la app) y resumen del dia (va primera)
-    Set ctx = ContextoCruce(viajes, porCarga, nomF, nomL, facturas, libroHR)
+    Set ctx = ContextoCruce(viajes, porCarga, nomF, nomL, facturas, cruce("recs"))
     If Not libroHR Is Nothing Then
-        HojaHRRecibidas wb, libroHR("planilla"), ctx, porCarga
-        If libroHR.Exists("detalle") Then HojaDetalle wb, libroHR("detalle"), libroHR("nombreDetalle"), libroHR("recs"), ctx, porCarga
+        HojaHRRecibidas wb, libroHR("planilla"), ctx, porCarga, sinHR
+        If libroHR.Exists("detalle") Then HojaDetalle wb, libroHR("detalle"), libroHR("nombreDetalle"), libroHR("recs"), ctx, porCarga, planos, MesDePlanilla(libroHR("archivo"))
     End If
     Set wsR = wb.Worksheets.Add(Before:=wb.Worksheets(1))
-    HojaResumen wsR, viajes, porCarga, sob, libroHR, hoyS, ctx, nomF, nomC, nomL
+    HojaResumen wsR, viajes, porCarga, sob, sinHR, cruce("recs"), libroHR, hoyS, ctx, nomF, nomC, nomL
 
     ' se guarda al lado y despues se reemplaza: nunca queda un Excel a medias en la carpeta compartida
     tmpF = Left$(destino, Len(destino) - 5) & " (guardando).xlsx"
@@ -887,7 +1019,7 @@ End Function
 ' ------------------------------------------------------------------ pestanas de HR y resumen
 ' Mapas para saber a que viaje de la app corresponde cada HR: tramos por id, recepcion -> tramo, numero -> recepcion.
 Private Function ContextoCruce(ByVal viajes As Collection, ByVal porCarga As Object, ByVal nomF As Object, ByVal nomL As Object, _
-                               ByVal facturas As Collection, ByVal libroHR As Object) As Object
+                               ByVal facturas As Collection, ByVal recs As Collection) As Object
     Dim c As Object, tramos As Object, recA As Object, x As Variant, k As Variant, r As Variant, primera As String
     Set c = NuevoDict(): Set tramos = NuevoDict(): Set recA = NuevoDict()
     primera = "9999-99-99"
@@ -912,11 +1044,21 @@ Private Function ContextoCruce(ByVal viajes As Collection, ByVal porCarga As Obj
             Set fd(CStr(idH)) = fa
         Next
     Next
-    If Not libroHR Is Nothing Then
-        For Each r In libroHR("recs")
-            If Not IsNull(r("valor")) Then vr(r("id")) = r("valor")
-        Next
-    End If
+    For Each r In recs
+        If EsNumero(r("valor")) Then vr(r("id")) = r("valor")
+    Next
+    ' viaje facturado cuando todavia no tenia HR (id "viaje:<tramo>" en la app): si la HR llego despues, ya esta facturada
+    For Each k In porCarga.Keys
+        If fd.Exists("viaje:" & k) Then
+            vr("viaje:" & k) = 0#
+            For Each r In porCarga(k)("recepciones")
+                If r.Exists("id") Then
+                    If Not fd.Exists(r("id")) Then Set fd(r("id")) = fd("viaje:" & k)
+                    If vr.Exists(r("id")) Then vr("viaje:" & k) = vr("viaje:" & k) + vr(r("id"))
+                End If
+            Next
+        End If
+    Next
     Set c("facturaDe") = fd: Set c("valorHR") = vr
     Set ContextoCruce = c
 End Function
@@ -939,13 +1081,14 @@ End Sub
 
 ' Factura de una HR: N (y cuantas HR cubre), neto y diferencia neto - valor de sus HR (de toda la factura).
 Private Sub DatosFactura(ByRef salida() As Variant, ByVal i As Long, ByVal c0 As Long, ByVal idRec As String, ByVal ctx As Object)
-    Dim f As Object, n As Long
+    Dim f As Object, n As Long, valor As Double
     If Not ctx("facturaDe").Exists(idRec) Then salida(i, c0) = "Pendiente": Exit Sub
     Set f = ctx("facturaDe")(idRec)
     n = Lista(f, "hrs").Count
     salida(i, c0) = Txt(f, "numero") & IIf(n > 1, " (" & n & " HR)", "")
     salida(i, c0 + 1) = Num(f, "neto")
-    salida(i, c0 + 2) = Num(f, "neto") - ValorFactura(f, ctx)
+    valor = ValorFactura(f, ctx)
+    If valor <> 0 Then salida(i, c0 + 2) = Num(f, "neto") - valor   ' sin valor de HR no hay contra que comparar
 End Sub
 
 ' Valor de las HR de una factura: el de la planilla si esta; si no, el que se guardo al facturar.
@@ -961,24 +1104,16 @@ Private Function ValorFactura(ByVal f As Object, ByVal ctx As Object) As Double
 End Function
 
 ' Pestana "HR recibidas": la hoja Planilla de la planilla del sistema + el viaje de la app de cada HR.
-Private Sub HojaHRRecibidas(ByVal wb As Workbook, ByVal datos As Variant, ByVal ctx As Object, ByVal porCarga As Object)
+Private Sub HojaHRRecibidas(ByVal wb As Workbook, ByVal datos As Variant, ByVal ctx As Object, ByVal porCarga As Object, ByVal sinHR As Collection)
     Dim ws As Worksheet, salida() As Variant, f As Variant, c As Long, i As Long, nF As Long, nC As Long, cFe As Long, cEm As Long
     Dim fe As String, emb As String, filas As Collection
-    Dim manuales As New Collection, k As Variant, p As Object, rr As Object, x As Object, cFl As Long, cVa As Long
+    Dim k As Variant, p As Object, x As Object, cFl As Long, cVa As Long
     nF = UBound(datos, 1): nC = UBound(datos, 2)
     cFe = Columna(datos, Array("FECHA")): cEm = Columna(datos, Array("EMBARQUE", "HM"))
     cFl = Columna(datos, Array("FLETERO", "TRANSPORTE")): cVa = Columna(datos, Array("VALOR"))
     Set filas = FilasDesde(datos, cFe, ctx("desdeHR"))  ' solo las HR desde desdeHR (sin la fila TOTAL)
-    ' viajes cerrados a mano ("Cerrar viaje") que todavia no estan en la planilla del sistema: van al final, con el valor pendiente
-    For Each k In porCarga.Keys
-        Set p = porCarga(k)
-        If Txt(p, "via") = "manual" And ctx("tramos").Exists(k) Then
-            If p("recepciones").Count > 0 Then
-                If Txt(p("recepciones")(1), "fecha") >= ctx("desdeHR") Then manuales.Add k
-            End If
-        End If
-    Next
-    ReDim salida(1 To filas.Count + manuales.Count + 1, 1 To nC + 7)
+    ' los viajes entregados que todavia no estan en la planilla del sistema (sinHR) van al final, con el valor pendiente
+    ReDim salida(1 To filas.Count + sinHR.Count + 1, 1 To nC + 7)
     For c = 1 To nC: salida(1, c) = datos(1, c): Next
     salida(1, nC + 1) = "TRANSPORTE (APP)": salida(1, nC + 2) = "FECHA CARGA": salida(1, nC + 3) = "TRAMO (APP)": salida(1, nC + 4) = "ESTADO (APP)"
     salida(1, nC + 5) = "FACTURA": salida(1, nC + 6) = "NETO FACTURA": salida(1, nC + 7) = "DIFERENCIA (NETO - HR)"
@@ -999,29 +1134,39 @@ Private Sub HojaHRRecibidas(ByVal wb As Workbook, ByVal datos As Variant, ByVal 
             End If
         End If
     Next
-    For Each k In manuales
+    For Each k In sinHR
         i = i + 1
-        Set p = porCarga(k): Set rr = p("recepciones")(1): Set x = ctx("tramos")(k)
-        If cFe > 0 Then salida(i, cFe) = AFechaExcel(Txt(rr, "fecha"))
-        If cEm > 0 Then salida(i, cEm) = Txt(rr, "embarque")
+        Set x = k("x"): Set p = EstadoDe(porCarga, k("id"))
+        If cFe > 0 Then salida(i, cFe) = AFechaExcel(k("fecha"))
+        If cEm > 0 Then salida(i, cEm) = IIf(Len(x("embarque")) > 0, x("embarque"), "s/n")
         If cFl > 0 Then salida(i, cFl) = Nombre(ctx("nomF"), Txt(x("viaje"), "fletero"))
-        If cVa > 0 Then salida(i, cVa) = "Pendiente (falta en la planilla del sistema)"
+        If cVa > 0 Then salida(i, cVa) = IIf(k("enManual"), "Pendiente (en HR manuales, falta en la planilla)", "Pendiente (falta en la planilla del sistema)")
         salida(i, nC + 1) = Nombre(ctx("nomF"), Txt(x("viaje"), "fletero"))
         salida(i, nC + 2) = AFechaExcel(x("fecha"))
         salida(i, nC + 3) = Unir(ctx("nomL"), Lista(x("tramo"), "origenes")) & " -> " & Unir(ctx("nomL"), Lista(x("tramo"), "destinos"))
-        salida(i, nC + 4) = TextoEstado(Txt(p, "estado")) & " (cerrado a mano)"
-        salida(i, nC + 5) = "Pendiente"
+        salida(i, nC + 4) = TextoEstado(Txt(p, "estado")) & IIf(Txt(p, "via") = "manual" And Txt(p, "estado") <> "entregado", " (cerrado a mano)", "")
+        DatosFactura salida, i, nC + 5, "viaje:" & k("id"), ctx
     Next
     Set ws = wb.Worksheets.Add(After:=wb.Worksheets("Viajes"))      ' orden: Viajes, HR recibidas, Detalle, HR sin viaje
     ws.Name = "HR recibidas"
     HojaComoTabla ws, salida, "HRRecibidas"
 End Sub
 
-' Pestana "Detalle costclie": el detalle de remitos de la planilla + el viaje de la app de su HM.
+' "Planilla_HR_recibidas_AAAA-MM.xlsx" -> "AAAA-MM-01"; "" si el nombre no trae el mes.
+Private Function MesDePlanilla(ByVal archivo As String) As String
+    Dim i As Long
+    For i = 1 To Len(archivo) - 6
+        If Mid$(archivo, i, 7) Like "20##-##" Then MesDePlanilla = Mid$(archivo, i, 7) & "-01": Exit Function
+    Next
+End Function
+
+' Pestana "Detalle costclie": el detalle de remitos de la planilla + el viaje de la app de su HM. Al final van las HR
+' manuales del mes que no estan en ese detalle (una fila por HR, con "HR manual" en la columna del N de HR).
 Private Sub HojaDetalle(ByVal wb As Workbook, ByVal datos As Variant, ByVal nombre As String, ByVal recs As Collection, _
-                        ByVal ctx As Object, ByVal porCarga As Object)
+                        ByVal ctx As Object, ByVal porCarga As Object, ByVal tramos As Collection, ByVal mes As String)
     Dim ws As Worksheet, salida() As Variant, f As Variant, c As Long, i As Long, nF As Long, nC As Long, cHM As Long, cFe As Long
     Dim numA As Object, r As Variant, nn As Variant, hm As Collection, idR As String, filas As Collection
+    Dim enDetalle As Object, agregar As New Collection, m As Variant, esta As Boolean, x As Object, cNro As Long, cFl As Long, cCl As Long, cDe As Long, cVa As Long
     Set numA = NuevoDict()                  ' numero de embarque / HM -> recepcion
     For Each r In recs
         For Each nn In NumerosEmbarque(r("embarque"))
@@ -1031,7 +1176,27 @@ Private Sub HojaDetalle(ByVal wb As Workbook, ByVal datos As Variant, ByVal nomb
     nF = UBound(datos, 1): nC = UBound(datos, 2)
     cHM = Columna(datos, Array("HM")): cFe = Columna(datos, Array("FECHA"))
     Set filas = FilasDesde(datos, cFe, ctx("desdeHR"))
-    ReDim salida(1 To filas.Count + 1, 1 To nC + 3)
+    ' HR manuales que no estan en el detalle del sistema
+    Set enDetalle = NuevoDict()
+    If cHM > 0 Then
+        For i = 2 To nF
+            For Each nn In NumerosEmbarque(CStr(datos(i, cHM) & ""))
+                enDetalle(nn) = True
+            Next
+        Next
+        For Each m In hrManuales
+            If m("fecha") >= ctx("desdeHR") And m("fecha") >= mes Then
+                esta = False
+                For Each nn In m("_nums")
+                    If enDetalle.Exists(nn) Then esta = True
+                Next
+                If Not esta Then agregar.Add m
+            End If
+        Next
+    End If
+    cNro = Columna(datos, Array("N HR")): cFl = Columna(datos, Array("FLETERO", "TRANSPORTE")): cCl = Columna(datos, Array("CLIENTE"))
+    cDe = Columna(datos, Array("DESTINATARIO")): cVa = Columna(datos, Array("VALOR"))
+    ReDim salida(1 To filas.Count + agregar.Count + 1, 1 To nC + 3)
     For c = 1 To nC: salida(1, c) = datos(1, c): Next
     salida(1, nC + 1) = "TRANSPORTE (APP)": salida(1, nC + 2) = "TRAMO (APP)": salida(1, nC + 3) = "ESTADO (APP)"
     i = 1
@@ -1044,6 +1209,33 @@ Private Sub HojaDetalle(ByVal wb As Workbook, ByVal datos As Variant, ByVal nomb
                 If numA.Exists(hm(1)) Then idR = numA(hm(1)) Else idR = ""
                 If cFe > 0 Then DatosViaje salida, i, nC + 1, idR, AFecha(datos(f, cFe)), ctx, porCarga, False
             End If
+        End If
+    Next
+    For Each m In agregar
+        i = i + 1
+        If cNro > 0 Then salida(i, cNro) = "HR manual"
+        If cFe > 0 Then salida(i, cFe) = AFechaExcel(m("recep"))
+        If cFl > 0 Then salida(i, cFl) = m("fletero")
+        If cCl > 0 Then salida(i, cCl) = m("origen")
+        If cDe > 0 Then salida(i, cDe) = m("destino")
+        If cVa > 0 Then If Not IsNull(m("valor")) Then salida(i, cVa) = m("valor")
+        If IsNumeric(m("embarque")) Then salida(i, cHM) = CDbl(m("embarque")) Else salida(i, cHM) = m("embarque")
+        ' el viaje: por la HR de la planilla si la hay; si no, por el N de embarque
+        idR = ""
+        For Each nn In m("_nums")
+            If Len(idR) = 0 And numA.Exists(nn) Then idR = numA(nn)
+        Next
+        If Not ctx("recA").Exists(idR) Then
+            Set x = TramoDe(m("_nums"), m("fecha"), tramos)
+            If Not x Is Nothing Then
+                salida(i, nC + 1) = Nombre(ctx("nomF"), Txt(x("viaje"), "fletero"))
+                salida(i, nC + 2) = Unir(ctx("nomL"), Lista(x("tramo"), "origenes")) & " -> " & Unir(ctx("nomL"), Lista(x("tramo"), "destinos"))
+                salida(i, nC + 3) = TextoEstado(Txt(EstadoDe(porCarga, x("id")), "estado"))
+            End If
+        End If
+        If Len(CStr(salida(i, nC + 1) & "")) = 0 Then DatosViaje salida, i, nC + 1, idR, m("fecha"), ctx, porCarga, False
+        If cFl > 0 And Len(CStr(salida(i, nC + 2) & "")) > 0 Then
+            If UCase$(m("fletero")) = "SIN TRANSPORTE" Or Len(m("fletero")) = 0 Then salida(i, cFl) = salida(i, nC + 1)
         End If
     Next
     Set ws = wb.Worksheets.Add(After:=wb.Worksheets("HR recibidas"))
@@ -1134,11 +1326,11 @@ End Function
 
 ' Pestana "Resumen": numeros del dia y alertas (viajes demorados o sin recepcion, HR recibidas sin viaje).
 Private Sub HojaResumen(ByVal ws As Worksheet, ByVal viajes As Collection, ByVal porCarga As Object, ByVal sob As Collection, _
-                        ByVal libroHR As Object, ByVal hoyS As String, ByVal ctx As Object, ByVal nomF As Object, ByVal nomC As Object, ByVal nomL As Object)
+                        ByVal sinHR As Collection, ByVal recs As Collection, ByVal libroHR As Object, ByVal hoyS As String, ByVal ctx As Object, ByVal nomF As Object, ByVal nomC As Object, ByVal nomL As Object)
     Dim v As Variant, t As Variant, e As String, f As Long, i As Long, r As Variant, p As Object, ult As Object
     Dim cargados As Long, tramosHoy As Long, llegaron As Long, entregas As Long, pend As Long, ruta As Long, alertas As Long
     Dim hrHoy As Long, valorHoy As Double, hayHoy As Boolean, cab As Variant, tabla() As Variant, n As Long
-    Dim pendFac As Long, valorPendFac As Double
+    Dim pendFac As Long, valorPendFac As Double, k As Variant, x As Object, nS As Long
 
     ws.Name = "Resumen"
     ws.Cells.Font.Name = "Calibri": ws.Cells.Font.Size = 11
@@ -1183,11 +1375,14 @@ Private Sub HojaResumen(ByVal ws As Worksheet, ByVal viajes As Collection, ByVal
     If Not libroHR Is Nothing Then
         FilaDato ws, f, "HR recibidas hoy (planilla)", hrHoy
         FilaDato ws, f, "Valor de las HR de hoy", valorHoy, "[$$-2C0A] #,##0.00"   ' pesos argentinos (2C0A = es-AR), sin depender de la PC
-        For Each r In libroHR("recs")
+        For Each r In recs                   ' todas las de la app desde desdeHR, no solo las del mes de la planilla
             If r("fecha") >= ctx("desdeHR") And Not ctx("facturaDe").Exists(r("id")) Then
                 pendFac = pendFac + 1
-                If Not IsNull(r("valor")) Then valorPendFac = valorPendFac + r("valor")
+                If EsNumero(r("valor")) Then valorPendFac = valorPendFac + r("valor")
             End If
+        Next
+        For Each k In sinHR                  ' y los viajes entregados sin HR (como la pantalla Facturacion)
+            If Not ctx("facturaDe").Exists("viaje:" & k("id")) Then pendFac = pendFac + 1
         Next
         FilaDato ws, f, "HR pendientes de facturaci" & ChrW(243) & "n", pendFac
         FilaDato ws, f, "Valor HR pendiente de facturar", valorPendFac, "[$$-2C0A] #,##0.00"
@@ -1217,28 +1412,47 @@ Private Sub HojaResumen(ByVal ws As Worksheet, ByVal viajes As Collection, ByVal
     Next
     f = TablaResumen(ws, f, tabla, n, 9, Array(4), Array(1, 2, 3, 5, 6, 8, 9), "Sin alertas: no hay viajes demorados.")
 
-    ' alertas: HR recibidas sin viaje (desde que se usa la app)
+    ' alertas: en el sistema y no en la app
     f = f + 1
-    Titulo ws, f, "Alertas: HR recibidas sin viaje registrado (desde el " & Format$(FechaDe(ctx("desdeHR")), "dd/mm/yyyy") & ")"
-    n = 0
-    For Each r In sob
-        If r("fecha") >= ctx("desdeHR") Then n = n + 1
-    Next
-    ReDim tabla(0 To n, 1 To 5)
-    tabla(0, 1) = "FECHA RECEP.": tabla(0, 2) = "N" & ChrW(176) & " EMBARQUE": tabla(0, 3) = "TRANSPORTE": tabla(0, 4) = "VALOR": tabla(0, 5) = "REMITOS"
+    Titulo ws, f, "Alertas: est" & ChrW(225) & "n en Saadis o en HR manuales y no en la app (desde el " & Format$(FechaDe(ctx("desdeHR")), "dd/mm/yyyy") & ")"
+    n = sob.Count
+    ReDim tabla(0 To n, 1 To 6)
+    tabla(0, 1) = "FECHA RECEP.": tabla(0, 2) = "N" & ChrW(176) & " EMBARQUE": tabla(0, 3) = "TRANSPORTE": tabla(0, 4) = "VALOR": tabla(0, 5) = "REMITOS": tabla(0, 6) = "FUENTE"
     i = 0
     For Each r In sob
-        If r("fecha") >= ctx("desdeHR") Then
-            i = i + 1
-            tabla(i, 1) = AFechaExcel(Txt(r, "fecha")): tabla(i, 2) = Txt(r, "embarque"): tabla(i, 3) = Txt(r, "fletero")
-            If EsNumero(r("valor")) Then tabla(i, 4) = r("valor")
-            If EsNumero(r("remitos")) Then tabla(i, 5) = r("remitos")
+        i = i + 1
+        tabla(i, 1) = AFechaExcel(Txt(r, "fecha")): tabla(i, 2) = Txt(r, "embarque"): tabla(i, 3) = Txt(r, "fletero")
+        If EsNumero(r("valor")) Then tabla(i, 4) = r("valor")
+        If EsNumero(r("remitos")) Then tabla(i, 5) = r("remitos")
+        tabla(i, 6) = Txt(r, "fuente")
+    Next
+    f = TablaResumen(ws, f, tabla, n, 6, Array(1), Array(2, 3, 6), "Ninguna: todas las HR tienen su viaje en la app.")
+
+    ' alertas al reves: entregados en la app y sin HR en el sistema ni en HR manuales
+    For Each k In sinHR
+        If Not k("enManual") Then nS = nS + 1
+    Next
+    f = f + 1
+    Titulo ws, f, "Alertas: entregados en la app y no est" & ChrW(225) & "n en Saadis ni en HR manuales (falta cargarlos)"
+    ReDim tabla(0 To nS, 1 To 8)
+    cab = Array("FECHA ENTREGA", "N" & ChrW(176) & " EMBARQUE", "TRANSPORTE", "CHOFER", "ORIGEN", "DESTINO", "D" & ChrW(205) & "AS SIN CARGAR", "CARG" & ChrW(211))
+    For i = 1 To 8: tabla(0, i) = cab(i - 1): Next
+    i = 0
+    For Each k In sinHR
+        If Not k("enManual") Then
+            i = i + 1: Set x = k("x")
+            tabla(i, 1) = AFechaExcel(k("fecha"))
+            tabla(i, 2) = IIf(Len(x("embarque")) > 0, x("embarque"), "Sin N" & ChrW(176))
+            tabla(i, 3) = Nombre(nomF, Txt(x("viaje"), "fletero")): tabla(i, 4) = Nombre(nomC, Txt(x("viaje"), "chofer"))
+            tabla(i, 5) = Unir(nomL, Lista(x("tramo"), "origenes")): tabla(i, 6) = Unir(nomL, Lista(x("tramo"), "destinos"))
+            tabla(i, 7) = Dias(k("fecha"), hoyS)
+            If Not Obj(x("viaje"), "usuario") Is Nothing Then tabla(i, 8) = Txt(x("viaje")("usuario"), "nombre")
         End If
     Next
-    f = TablaResumen(ws, f, tabla, n, 5, Array(1), Array(2, 3), "Ninguna: todas las HR recibidas tienen su viaje.")
+    f = TablaResumen(ws, f, tabla, nS, 8, Array(1), Array(2, 3, 4, 5, 6, 8), "Ninguno: todo lo entregado est" & ChrW(225) & " en el sistema.")
     ws.Columns(1).ColumnWidth = 34
 
-    mailAlertas = alertas + n
+    mailAlertas = alertas + n + nS
     mailHTML = "<div style=""font-family:Calibri,Arial,sans-serif;font-size:11pt;color:#1b2430"">" & _
         "<h2 style=""color:#215096;margin:0 0 4px"">" & Hx(ws.Range("A1").Value) & "</h2>" & _
         "<p style=""color:#5f6b7a;margin:0 0 12px"">" & Hx(ws.Range("A2").Value) & "</p>" & _
