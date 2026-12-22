@@ -491,3 +491,14 @@ body.navidad .esquina.izq{right:auto;left:0;bottom:0;filter:none}
 @media(max-width:800px){.pesebre,.pesebre-caja{width:170px}}
 @media(prefers-reduced-motion:reduce){.pesebre .ala,.pesebre-caja .brillo,.pesebre-caja .rayos{animation:none}}
 @media(max-width:800px){#fechasPop{position:fixed;top:58px;left:8px;right:8px}#fechasPop label{flex:1}}
+
+/* todos los viajes */
+.kpis.kpis-viajes { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.filtros.filtros-viajes { grid-template-columns: 1.6fr repeat(4, 1fr); }
+.tabla-viajes .suave { color: var(--suave); }
+.tabla-viajes td:first-child { white-space: nowrap; }
+.tabla-viajes .estado { white-space: normal; }
+@media (max-width: 1000px) { .filtros.filtros-viajes { grid-template-columns: 1fr 1fr; } .filtros-viajes .f-buscar { grid-column: 1 / -1; }
+  .tabla-viajes table { font-size: .84rem; } .tabla-viajes td:first-child { white-space: normal; } }
+@media (min-width: 761px) and (max-width: 1000px) { .tabla-viajes .mini-acc { flex-direction: column; } .tabla-viajes th, .tabla-viajes td { padding-left: 5px; padding-right: 5px; } }
+@media (max-width: 760px) { .kpis-viajes .k-txt small, .kpis-viajes .k-ico { display: none; } .kpis-viajes .kpi { grid-template-columns: 1fr; } .kpis-viajes .k-txt { font-size: .82rem; } }

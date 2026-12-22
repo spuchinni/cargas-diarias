@@ -115,18 +115,18 @@ const BASE = 'http://app.local/?demo';
   await p.click('.entregar'); await p.waitForSelector('#dlg[open]'); await p.fill('#fEntrega [name=nota]', 'Remito 0001-1234');
   await foto('6d-entregado-dlg', false);
   await p.click('#fEntrega .primario'); await p.waitForTimeout(400);
-  console.log('Entregado:', await p.textContent('#aviso'), '|', (await p.textContent('tbody tr:first-child td[data-t=Visado]')).replace(/\s+/g, ' '));
+  console.log('Entregado:', await p.textContent('#aviso'), '|', (await p.textContent('tbody tr:first-child td[data-t=Estado]')).replace(/\s+/g, ' '));
   // Editar el viaje no borra la entrega, y la fecha de entrega se puede cambiar
   await p.click('tbody tr:first-child >> text=Editar'); await p.waitForSelector('#fViaje');
   console.log('Fecha de entrega en el formulario:', await p.inputValue(`${T} [name=entrega]`));
   await foto('6e-editar-entregado', false);
   await p.fill(`${T} [name=aclaracion]`, 'cambio de prueba'); await p.click('#fViaje .primario'); await p.waitForSelector('.kpis');
   await p.goto(BASE + '#viajes'); await p.waitForSelector('tbody');
-  console.log('Después de editar:', (await p.textContent('tbody tr:first-child td[data-t=Visado]')).replace(/\s+/g, ' '));
+  console.log('Después de editar:', (await p.textContent('tbody tr:first-child td[data-t=Estado]')).replace(/\s+/g, ' '));
   await p.click('tbody tr:first-child >> text=Editar'); await p.waitForSelector('#fViaje');
   await p.fill(`${T} [name=entrega]`, '2026-12-01'); await p.click('#fViaje .primario'); await p.waitForSelector('.kpis');
   await p.goto(BASE + '#viajes'); await p.waitForSelector('tbody');
-  console.log('Fecha cambiada:', (await p.textContent('tbody tr:first-child td[data-t=Visado]')).replace(/\s+/g, ' '));
+  console.log('Fecha cambiada:', (await p.textContent('tbody tr:first-child td[data-t=Estado]')).replace(/\s+/g, ' '));
   await p.goto(BASE + '#inicio'); await p.waitForSelector('.kpis');
 
   // HR

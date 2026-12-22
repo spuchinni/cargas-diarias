@@ -10,7 +10,7 @@ const S = {
   yo: null, viajes: [], fleteros: [], lugaresCol: [], choferes: [], recs: [], usuarios: [],
   listo: { fleteros: false, lugares: false, choferes: false, viajes: false },
   desde: sumarDias(hoy(), -60),            // período que se baja de la base (más los viajes abiertos)
-  filtro: { desde: sumarDias(hoy(), -15), hasta: '', fletero: '', tipo: '', estado: '' },
+  filtro: { desde: sumarDias(hoy(), -15), hasta: '', fletero: '', tipo: '', estado: '', fac: '', pag: 1, firma: '' },
   pestaña: 'faltan',
   // Buscador de la barra: cada pantalla recuerda su texto y sus fechas (en Inicio, sin fechas = todos los viajes).
   busca: Object.fromEntries(['inicio', 'viajes', 'hr', 'facturacion', 'resumen', 'catalogos'].map(k => [k, { q: '', desde: '', hasta: '' }])),
@@ -943,13 +943,19 @@ function pantallaViaje() {
 }
 
 // ───────────── todos los viajes (un renglón por tramo) ─────────────
-function filtrar() {
+// Facturación de un tramo: 'pend' (falta facturar alguna de sus HR), 'fact' (todo facturado) o '' (todavía no se entregó).
+function facturacionTramo(x, fx) {
+  const recs = recsFactura(x.viaje, x.tramo).filter(r => fx[r.id] || !r.fecha || r.fecha >= DESDE_HR);
+  return !recs.length ? '' : recs.every(r => fx[r.id]) ? 'fact' : 'pend';
+}
+// Tramos que cumplen los filtros, sin contar el de estado ni el de facturación (esos van aparte, para las cantidades).
+function filtrar(fx) {
   const F = S.filtro, txt = norm(S.busca.viajes.q);
   return tramosPlanos(S.viajes).filter(x =>
     (!F.desde || x.fecha >= F.desde) && (!F.hasta || x.fecha <= F.hasta) &&
     (!F.fletero || x.fletero === F.fletero) && (!F.tipo || x.viaje.tipo === F.tipo) &&
-    (!F.estado || S.cruce.porCarga[x.id]?.estado === F.estado) &&
-    (!txt || norm([fletero(x.fletero), chofer(x.viaje.chofer), lugares(x.tramo.origenes), lugares(x.tramo.destinos), x.embarque, x.tramo.aclaracion].join(' ')).includes(txt))
+    (!txt || norm([fletero(x.fletero), chofer(x.viaje.chofer), lugares(x.tramo.origenes), lugares(x.tramo.destinos), x.embarque, x.tramo.aclaracion,
+      ...recsFactura(x.viaje, x.tramo).flatMap(r => [r.embarque, fx[r.id]?.numero])].join(' ')).includes(txt))
   ).sort((a, b) => b.fecha.localeCompare(a.fecha) || (b.creada || 0) - (a.creada || 0));
 }
 
@@ -970,15 +976,36 @@ function celdaEstado(id, sinQuien) {
 }
 
 function pantallaViajes() {
-  const F = S.filtro, lista = filtrar();
+  const F = S.filtro, B = S.busca.viajes, conFac = puedeFacturar(), fx = conFac ? facturaPorHR() : {};
+  const todos = filtrar(fx), estadoDe = x => S.cruce.porCarga[x.id]?.estado;
+  const conFactura = l => l.filter(x => !conFac || !F.fac || facturacionTramo(x, fx) === F.fac);
+  const conEstado = l => l.filter(x => !F.estado || estadoDe(x) === F.estado);
+  const deFac = conFactura(todos), deEstado = conEstado(todos), lista = conEstado(deFac);
   const cuenta = {};
-  tramosPlanos(S.viajes).filter(x => (!F.desde || x.fecha >= F.desde) && (!F.hasta || x.fecha <= F.hasta))
-    .forEach(x => { const e = S.cruce.porCarga[x.id]?.estado; cuenta[e] = (cuenta[e] || 0) + 1; });
-  const foco = document.activeElement?.name;
+  deFac.forEach(x => { const e = estadoDe(x); cuenta[e] = (cuenta[e] || 0) + 1; });
+  const firma = JSON.stringify([F.desde, F.hasta, F.fletero, F.tipo, F.estado, F.fac, B.q, porPagina()]);
+  if (firma !== F.firma) { F.firma = firma; F.pag = 1; }          // cambió un filtro: vuelve a la página 1
+  const g = paginar(lista, F.pag);
+  F.pag = g.p;
+  const tarjeta = (k, clase, icono, txt, sub) => `<button type="button" class="kpi ${clase} ${(F.fac || '') === k ? 'activo' : ''}" aria-pressed="${(F.fac || '') === k}" data-fac="${k}">
+    <span class="k-ico">${icono}</span><span class="k-num">${k ? deEstado.filter(x => facturacionTramo(x, fx) === k).length : deEstado.length}</span><span class="k-txt">${txt}<small>${sub}</small></span></button>`;
+  const factura = x => facturacionTramo(x, fx) ? estadoFactura(recsFactura(x.viaje, x.tramo), fx, true)
+    : '<span class="nota" title="Se factura cuando se entrega">—</span>';
+
+  // Al redibujar se conserva el cursor del buscador y el foco de los filtros, las tarjetas y las páginas.
+  const act = document.activeElement, cursor = act?.id === 'buscarViajes' ? act.selectionStart : null;
+  const foco = act?.id === 'porPagina' ? '#porPagina' : act?.dataset?.fac !== undefined ? `[data-fac="${act.dataset.fac}"]`
+    : act?.name && act.closest('#fFiltro') ? `#fFiltro [name=${act.name}]` : null;
   $('#app').innerHTML = `
+  <div class="titulo"><h1>${ICO.lista} Todos los viajes</h1><button class="boton" id="excel">${ICO.descarga} Exportar a Excel</button></div>
+  ${conFac ? `<div class="kpis kpis-viajes">
+    ${tarjeta('', 'k-ruta', ICO.camion, 'Todos', 'un renglón por tramo')}
+    ${tarjeta('pend', 'k-faltan', ICO.reloj, 'Pendientes de facturar', F.desde ? `entregados, cargados desde el ${fechaAr(F.desde).slice(0, 5)}` : 'ya entregados')}
+    ${tarjeta('fact', 'k-visados', ICO.okc, 'Facturados', 'con factura cargada')}
+  </div>` : ''}
   <section class="tarjeta">
-    <div class="titulo"><h2>${ICO.lista} Todos los viajes</h2><button class="boton" id="excel">${ICO.descarga} Exportar a Excel</button></div>
-    <form class="filtros" id="fFiltro">
+    <form class="filtros filtros-viajes" id="fFiltro">
+      <label class="f-buscar">Buscar <input type="search" id="buscarViajes" value="${h(B.q)}" placeholder="Embarque, chofer, lugar…" autocomplete="off"></label>
       <label>Desde <input type="date" name="desde" value="${h(F.desde)}"></label>
       <label>Hasta <input type="date" name="hasta" value="${h(F.hasta)}"></label>
       <label>Tipo <select name="tipo"><option value="">Todos</option>${Object.entries(TIPOS).map(([k, t]) => `<option value="${k}" ${F.tipo === k ? 'selected' : ''}>${t.nombre}</option>`).join('')}</select></label>
@@ -987,33 +1014,34 @@ function pantallaViajes() {
     </form>
     <div class="estados">
       <button class="chip ${!F.estado ? 'si' : ''}" data-e="">Todos</button>
-      ${Object.entries(ESTADOS).sort((a, b) => a[1].orden - b[1].orden).filter(([k]) => cuenta[k])
-        .map(([k, e]) => `<button class="chip ${F.estado === k ? 'si' : ''}" data-e="${k}">${e.ico} ${e.txt} <b>${cuenta[k]}</b></button>`).join('')}
+      ${Object.entries(ESTADOS).sort((a, b) => a[1].orden - b[1].orden).filter(([k]) => cuenta[k] || F.estado === k)
+        .map(([k, e]) => `<button class="chip ${F.estado === k ? 'si' : ''}" data-e="${k}">${e.ico} ${e.txt} <b>${cuenta[k] || 0}</b></button>`).join('')}
     </div>
-    <p class="info">Un renglón por tramo. Visado = recibido en ADA en ${LIMITE_HS} hs o menos (solo tramos que van a ADA o directo a cliente).</p>
-    ${lista.length ? `<div class="tabla"><table><thead><tr><th>Fecha</th><th>Tipo</th><th>Transporte / chofer</th><th>Origen</th><th>Destino</th><th>Embarque</th><th>Observación</th><th>Visado</th><th>Cargó</th><th></th></tr></thead><tbody>
-      ${lista.map(x => `<tr>
-        <td data-t="Fecha">${fechaAr(x.fecha)}</td>
-        <td data-t="Tipo"><span class="tag t-${x.viaje.tipo}">${h(TIPOS[x.viaje.tipo]?.corto || '')}</span>${x.viaje.tramos.length > 1 ? ` <small>tramo ${x.n + 1}/${x.viaje.tramos.length}</small>` : ''}</td>
-        <td data-t="Transporte"><b>${h(fletero(x.fletero))}</b>${x.viaje.chofer ? `<small class="det">${h(chofer(x.viaje.chofer))}</small>` : ''}</td>
-        <td data-t="Origen">${h(lugares(x.tramo.origenes))}</td>
-        <td data-t="Destino">${h(lugares(x.tramo.destinos))}</td>
+    ${g.de ? `<div class="tabla tabla-viajes"><table><thead><tr><th>Fecha</th><th>Transporte / chofer</th><th>Recorrido</th><th>Embarque</th><th>Estado</th>${conFac ? '<th>Factura</th>' : ''}<th></th></tr></thead><tbody>
+      ${g.filas.map(x => `<tr>
+        <td data-t="Fecha"><div>${fechaAr(x.fecha)}${x.viaje.tramos.length > 1 ? `<small class="det">Tramo ${x.n + 1}/${x.viaje.tramos.length}</small>` : ''}${x.viaje.usuario?.nombre ? `<small class="det suave">Cargó ${h(x.viaje.usuario.nombre)}</small>` : ''}</div></td>
+        <td data-t="Transporte"><div><b>${h(fletero(x.fletero))}</b> <span class="tag t-${x.viaje.tipo}">${h(TIPOS[x.viaje.tipo]?.corto || '')}</span>${x.viaje.chofer ? `<small class="det">${h(chofer(x.viaje.chofer))}</small>` : ''}</div></td>
+        <td data-t="Recorrido"><div>${h(lugares(x.tramo.origenes))} → ${h(lugares(x.tramo.destinos))}${x.tramo.aclaracion ? `<small class="det suave">${h(x.tramo.aclaracion)}</small>` : ''}</div></td>
         <td data-t="Embarque">${botonEmbarque(x.viaje, x.tramo, x.embarque)}</td>
-        <td data-t="Observación" class="acl">${h(x.tramo.aclaracion)}</td>
-        <td data-t="Visado">${celdaEstado(x.id)}</td>
-        <td data-t="Cargó">${h(x.viaje.usuario?.nombre)}</td>
+        <td data-t="Estado"><div>${celdaEstado(x.id)}</div></td>
+        ${conFac ? `<td data-t="Factura"><div>${factura(x)}</div></td>` : ''}
         <td class="acciones">${esRobot() ? '' : (puedeEntregar(x.viaje, x.tramo) ? botonEntregar(x.viaje, x.tramo) + '<br>' : '') + `<span class="mini-acc"><a class="boton mini" href="#detalle?id=${encodeURIComponent(x.viaje.id)}" title="Ver el viaje">${ICO.ojo} Ver</a><a class="boton mini editar" href="#viaje?id=${encodeURIComponent(x.viaje.id)}" title="Editar el viaje">${ICO.lapiz} Editar</a></span>`}</td>
-      </tr>`).join('')}</tbody></table></div>` : '<p class="vacio">No hay viajes con esos filtros.</p>'}
+      </tr>`).join('')}</tbody></table></div>${pieTabla(g)}` : '<p class="vacio">No hay viajes con esos filtros.</p>'}
   </section>`;
-  const fF = $('#fFiltro');
-  fF.oninput = () => {
+  const fF = $('#fFiltro'), q = $('#buscarViajes');
+  if (cursor !== null) { q.focus(); q.setSelectionRange(cursor, cursor); } else if (foco) $(foco)?.focus();
+  fF.onsubmit = e => e.preventDefault();
+  fF.oninput = e => {
+    if (e.target === q) { B.q = q.value; sincronizarBarra(); pantallaViajes(); return; }  // es el mismo buscador de la barra
     const d = Object.fromEntries(new FormData(fF));
     Object.assign(S.filtro, d);
     if (d.desde && d.desde < S.desde) { S.desde = d.desde; suscribir(); return; }
     pantallaViajes();
   };
-  if (foco) { const el = fF.querySelector(`[name=${foco}]`); if (el) el.focus(); }
-  document.querySelectorAll('.estados .chip').forEach(b => (b.onclick = () => { S.filtro.estado = b.dataset.e; pantallaViajes(); }));
+  document.querySelectorAll('.estados .chip').forEach(b => (b.onclick = () => { F.estado = b.dataset.e; pantallaViajes(); }));
+  document.querySelectorAll('[data-fac]').forEach(b => (b.onclick = () => { F.fac = b.dataset.fac; pantallaViajes(); }));
+  document.querySelectorAll('[data-pag]').forEach(b => (b.onclick = () => { F.pag = +b.dataset.pag; pantallaViajes(); }));
+  if ($('#porPagina')) $('#porPagina').onchange = e => { localStorage.setItem('fac_por_pagina', e.target.value); pantallaViajes(); };
   $('#excel').onclick = () => exportar(lista);
 }
 
