@@ -206,7 +206,7 @@ function recalcular() {
   // En los formularios no se redibuja (se perdería lo que se está escribiendo).
   if (ruta() === 'viaje' && $('#fViaje')) return;
   if (ruta() === 'catalogos' && $('#fUsuario')) return usuariosLista();
-  if (ruta() === 'facturacion' && document.activeElement?.closest?.('#fFiltroFac')) return;
+  if (ruta() === 'facturacion' && document.activeElement?.matches?.('#app select')) return; // se cerraría la lista abierta
   if ($('#dlg').open) return;
   ir();
 }
@@ -659,12 +659,12 @@ function pantallaDetalle() {
         <div><dt>Recorrido</dt><dd>${h(lugares(primero.origenes))} → ${tr.map(t => h(lugares(t.destinos))).join(' → ')}</dd></div>
         <div><dt>Tramos</dt><dd>${tr.length}</dd></div>
         <div><dt>Recibido en ADA</dt><dd>${v.recepcion?.fecha ? `${fechaAr(v.recepcion.fecha)}${v.recepcion.hr ? ' · HR ' + h(v.recepcion.hr) : ''}` : (v.cerrado ? 'Sí (por la planilla de HR)' : 'Todavía no')}</dd></div>
-        ${puedeFacturar() ? `<div><dt>Facturación</dt><dd>${estadoFactura(tr.flatMap(t => S.cruce.porCarga[claveTramo(v, t)]?.recepciones || []), fx)}</dd></div>` : ''}
+        ${puedeFacturar() ? `<div><dt>Facturación</dt><dd>${estadoFactura(tr.flatMap(t => recsFactura(v, t)), fx)}</dd></div>` : ''}
       </dl>
       <h3>Tramos</h3>
       <div class="tabla"><table><thead><tr><th>#</th><th>Fecha</th><th>Origen</th><th>Destino</th><th>Embarque</th><th>Observación</th><th>Estado</th>${puedeFacturar() ? '<th>Factura</th>' : ''}<th></th></tr></thead><tbody>
         ${tr.map((t, i) => {
-          const k = claveTramo(v, t), recs = S.cruce.porCarga[k]?.recepciones || [];
+          const k = claveTramo(v, t);
           return `<tr>
           <td data-t="Tramo">${i + 1}${i ? ' <small>sigue viaje</small>' : ''}</td>
           <td data-t="Fecha">${fechaAr(t.fecha)}</td>
@@ -673,7 +673,7 @@ function pantallaDetalle() {
           <td data-t="Embarque">${botonEmbarque(v, t)}</td>
           <td data-t="Observación" class="acl">${h(t.aclaracion || '')}</td>
           <td data-t="Estado"><div>${celdaEstado(k, true)}</div></td>
-          ${puedeFacturar() ? `<td data-t="Factura"><div>${estadoFactura(recs, fx, true)}</div></td>` : ''}
+          ${puedeFacturar() ? `<td data-t="Factura"><div>${estadoFactura(recsFactura(v, t), fx, true)}</div></td>` : ''}
           <td class="acciones">${puedeEntregar(v, t) && !esRobot() ? botonEntregar(v, t) : ''}</td></tr>`;
         }).join('')}</tbody></table></div>
       <div class="vc-acciones det-acciones">
@@ -1128,8 +1128,18 @@ function tablaCruce(l) {
 function facturaPorHR() {
   const m = {};
   for (const f of S.facturas || []) for (const id of f.hrs || []) m[id] = f;
+  // Se facturó el viaje cuando todavía no tenía HR y la HR llegó después: esa HR ya está facturada.
+  for (const id of Object.keys(m)) for (const r of hrsDeViaje(id)) m[r.id] ||= m[id];
   return m;
 }
+// Un tramo entregado que no tiene HR en la planilla se factura con el id "viaje:<tramo>" en vez del de la HR.
+const SIN_HR = 'viaje:';
+const recsReales = k => (S.cruce.porCarga[k]?.recepciones || []).filter(r => r.id);
+const hrsDeViaje = id => (id.startsWith(SIN_HR) ? recsReales(id.slice(SIN_HR.length)) : []);
+const fechaEntregado = (v, t) => t.entrega?.fecha || (t === v.tramos.at(-1) && v.recepcion?.fecha) || '';
+const sinHR = (v, t) => S.recs.length > 0 && t.fecha >= DESDE_HR && !!fechaEntregado(v, t) && !recsReales(claveTramo(v, t)).length;
+// Lo que se factura de un tramo: sus HR o, si se entregó sin HR en la planilla, el viaje.
+const recsFactura = (v, t) => (sinHR(v, t) ? [{ id: SIN_HR + claveTramo(v, t) }] : recsReales(claveTramo(v, t)));
 // ¿Está facturado? Según las HR recibidas de un tramo o de todo el viaje (las cerradas a mano, sin planilla, no tienen id).
 function estadoFactura(recs, fx, conDatos) {
   const hrs = [...new Set(recs.map(r => r.id).filter(Boolean))], con = hrs.filter(i => fx[i]);
@@ -1143,7 +1153,8 @@ function estadoFactura(recs, fx, conDatos) {
 // Valor de las HR de una factura: el de la planilla si está cargada; si no, el que se guardó al facturar.
 function valorHRs(f) {
   const recs = Object.fromEntries((S.recs || []).map(r => [r.id, r]));
-  return (f.detalle || []).reduce((s, d) => s + (recs[d.id]?.valor ?? d.valor ?? 0), 0);
+  return (f.detalle || []).reduce((s, d) => s + (recs[d.id]?.valor ??
+    (hrsDeViaje(d.id).reduce((n, r) => n + (r.valor || 0), 0) || d.valor || 0)), 0);
 }
 const pct = (dif, base) => (base ? ` (${dif > 0 ? '+' : ''}${(dif / base * 100).toFixed(1).replace('.', ',')} %)` : '');
 function textoDif(dif, base) {
@@ -1157,68 +1168,115 @@ function celdaFactura(f, r) {
   return `<b>${h(f.numero)}</b> · ${fechaAr(f.fecha)}<small class="det">Neto ${plata(f.neto)}${varias ? ` (factura de ${f.hrs.length} HR por ${plata(v)})` : ''} · dif. ${textoDif((f.neto || 0) - v, v)}</small>`;
 }
 
+// Páginas de una tabla: cuántos registros se ven lo elige el usuario (queda guardado en su navegador).
+const POR_PAGINA = [10, 25, 50, 0];               // 0 = todos
+const porPagina = () => { const n = Number(localStorage.getItem('fac_por_pagina') ?? 10); return POR_PAGINA.includes(n) ? n : 10; };
+function paginar(l, pag) {
+  const n = porPagina() || l.length || 1, total = Math.max(1, Math.ceil(l.length / n)), p = Math.min(Math.max(1, pag), total);
+  return { p, total, filas: l.slice((p - 1) * n, p * n), desde: l.length ? (p - 1) * n + 1 : 0, hasta: Math.min(p * n, l.length), de: l.length };
+}
+const pieTabla = g => `<nav class="paginas" aria-label="Páginas">
+  <label>Mostrar <select id="porPagina">${POR_PAGINA.map(n => `<option value="${n}" ${n === porPagina() ? 'selected' : ''}>${n || 'Todos'}</option>`).join('')}</select></label>
+  <span class="info">${g.desde}–${g.hasta} de ${g.de}</span>
+  <span class="pag-botones"><button type="button" class="boton mini" data-pag="${g.p - 1}" ${g.p <= 1 ? 'disabled' : ''}>‹ Anterior</button>
+    <span>Página <b>${g.p}</b> de ${g.total}</span>
+    <button type="button" class="boton mini" data-pag="${g.p + 1}" ${g.p >= g.total ? 'disabled' : ''}>Siguiente ›</button></span></nav>`;
+
 function pantallaFacturacion() {
   bajarTodasLasHR();   // las pendientes se ven siempre, por viejas que sean
   const fx = facturaPorHR();
   const aTramo = recepcionATramo();
-  const tramos = Object.fromEntries(tramosPlanos(S.viajes).map(x => [x.id, x]));
-  const F = (S.filtroFac ||= { transporte: '' });
-  const pend = S.recs.filter(r => r.fecha >= DESDE_HR && !fx[r.id]).sort((a, b) => a.fecha.localeCompare(b.fecha) || a.embarque.localeCompare(b.embarque))
-    .map(r => ({ ...r, fletero: tteHR(r, tramos[aTramo[r.id]]) }));
-  const transportes = [...new Set(pend.map(r => r.fletero).filter(Boolean))].sort();
+  const planos = tramosPlanos(S.viajes), tramos = Object.fromEntries(planos.map(x => [x.id, x]));
+  const F = (S.filtroFac ||= { ver: 'pend', transporte: { pend: '', fact: '' }, pag: { pend: 1, fact: 1 }, firma: '' });
   const B = S.busca.facturacion, busca = hayBusqueda(B);
-  // Las tildadas quedan siempre a la vista, así se pueden buscar y juntar varias HR en una misma factura.
+  const firma = JSON.stringify([B, F.transporte, porPagina()]);
+  if (firma !== F.firma) { F.firma = firma; F.pag = { pend: 1, fact: 1 }; } // cambió la búsqueda: vuelve a la página 1
+  const verPend = F.ver === 'pend';
+
+  // Pendientes: las HR de la planilla sin factura y los viajes entregados que no tienen HR en la planilla.
+  const pend = [
+    ...S.recs.filter(r => r.fecha >= DESDE_HR && !fx[r.id]).map(r => ({ ...r, x: tramos[aTramo[r.id]], fletero: tteHR(r, tramos[aTramo[r.id]]) })),
+    ...planos.filter(x => sinHR(x.viaje, x.tramo) && !fx[SIN_HR + x.id]).map(x => ({ id: SIN_HR + x.id, x, sinHR: true,
+      fecha: fechaEntregado(x.viaje, x.tramo), embarque: x.embarque || 'S/N', fletero: fletero(x.fletero), valor: null, remitos: null })),
+  ].sort((a, b) => a.fecha.localeCompare(b.fecha) || a.embarque.localeCompare(b.embarque));
   const pendientes = new Set(pend.map(r => r.id));
   S.selHR.forEach(i => pendientes.has(i) || S.selHR.delete(i));
-  const lista = pend.filter(r => S.selHR.has(r.id) || (!F.transporte || r.fletero === F.transporte) &&
-    pasaBusqueda(B, r.fecha, [r.embarque, r.fletero, ...textosTramo(tramos[aTramo[r.id]])], [r.valor]));
-  const filtrada = busca || !!F.transporte;
+  // Las tildadas quedan siempre en la lista, así se pueden buscar y juntar varias HR en una misma factura.
+  const lista = pend.filter(r => S.selHR.has(r.id) || (!F.transporte.pend || r.fletero === F.transporte.pend) &&
+    pasaBusqueda(B, r.fecha, [r.embarque, r.fletero, ...textosTramo(r.x)], [r.valor]));
   const todasFacts = S.facturas || [];
-  const facts = todasFacts.filter(f => pasaBusqueda(B, f.fecha, [f.numero, f.transporte, f.obs, f.usuario?.nombre, ...(f.detalle || []).map(d => d.embarque)],
-    [f.neto, f.iva, f.total, valorHRs(f)])).sort((a, b) => b.fecha.localeCompare(a.fecha) || (b.creado || 0) - (a.creado || 0));
-  const sumaPend = lista.reduce((s, r) => s + (r.valor || 0), 0);
-  $('#app').innerHTML = `
-  <div class="titulo"><h1>${ICO.recibo} Facturación</h1></div>
-  <p class="info">HR recibidas desde el ${fechaAr(DESDE_HR)}. Tilda las HR que cubre una factura del transporte y cárgala: queda el valor de las HR contra lo facturado.</p>
-  <section class="tarjeta">
-    <div class="titulo"><h2>${ICO.reloj} Pendientes de facturación <span class="cuenta">${filtrada ? `${lista.length} de ${pend.length}` : pend.length}</span></h2><span class="info">${plata(sumaPend)} en HR</span></div>
-    <form class="filtros" id="fFiltroFac"><label>Transporte <select name="transporte"><option value="">Todos</option>
-      ${transportes.map(t => `<option ${F.transporte === t ? 'selected' : ''}>${h(t)}</option>`).join('')}</select></label></form>
-    ${lista.length ? `<div class="tabla"><table><thead><tr><th><input type="checkbox" id="todasHR" aria-label="Elegir todas"></th><th>Fecha recep.</th><th>N° embarque</th><th>Transporte</th><th>Viaje en la app</th><th>Valor HR</th><th>Remitos</th></tr></thead><tbody>
-      ${lista.map(r => { const x = tramos[aTramo[r.id]]; return `<tr>
+  const facts = todasFacts.filter(f => (!F.transporte.fact || f.transporte === F.transporte.fact) &&
+    pasaBusqueda(B, f.fecha, [f.numero, f.transporte, f.obs, f.usuario?.nombre, ...(f.detalle || []).map(d => d.embarque)],
+      [f.neto, f.iva, f.total, valorHRs(f)])).sort((a, b) => b.fecha.localeCompare(a.fecha) || (b.creado || 0) - (a.creado || 0));
+  const transportes = [...new Set((verPend ? pend.map(r => r.fletero) : todasFacts.map(f => f.transporte)).filter(Boolean))].sort();
+  const g = paginar(verPend ? lista : facts, F.pag[F.ver]);
+  F.pag[F.ver] = g.p;
+  const sumaPend = lista.reduce((s, r) => s + (r.valor || 0), 0), sumaFact = facts.reduce((s, f) => s + (f.neto || 0), 0);
+  const tarjeta = (k, clase, icono, l, todo, txt, sub) => `<button type="button" class="kpi ${clase} ${F.ver === k ? 'activo' : ''}" aria-pressed="${F.ver === k}" data-ver="${k}">
+    <span class="k-ico">${icono}</span><span class="k-num">${l.length}${l.length !== todo.length ? `<small> de ${todo.length}</small>` : ''}</span><span class="k-txt">${txt}<small>${sub}</small></span></button>`;
+
+  const tablaPend = () => `<div class="tabla tabla-fac"><table><thead><tr><th><input type="checkbox" id="todasHR" aria-label="Elegir las de esta página"></th><th>Fecha recep.</th><th>N° embarque</th><th>Transporte</th><th>Viaje en la app</th><th class="num">Valor HR</th><th class="num">Remitos</th></tr></thead><tbody>
+      ${g.filas.map(r => { const x = r.x; return `<tr>
         <td><input type="checkbox" class="selHR" value="${h(r.id)}" ${S.selHR.has(r.id) ? 'checked' : ''} aria-label="Elegir ${h(r.embarque)}"></td>
         <td data-t="Fecha">${fechaAr(r.fecha)}</td><td data-t="Embarque">${h(r.embarque)}</td><td data-t="Transporte">${h(r.fletero)}</td>
-        <td data-t="Viaje">${x ? `${h(fletero(x.fletero))} · ${fechaAr(x.fecha).slice(0, 5)} <small class="det">${h(lugares(x.tramo.origenes))} → ${h(lugares(x.tramo.destinos))}</small>` : '<span class="nota">Sin viaje</span>'}</td>
-        <td data-t="Valor" class="num">${plata(r.valor)}</td><td data-t="Remitos" class="num">${h(r.remitos ?? '')}</td></tr>`; }).join('')}
-      </tbody></table></div>
-      <div class="botones barra-fac"><button class="primario" id="cargarFac" disabled>${ICO.recibo} Cargar factura de las HR elegidas</button></div>`
-    : `<p class="vacio">${pend.length ? 'Ninguna HR pendiente coincide con la búsqueda.' : 'No hay HR pendientes de facturación. 👍'}</p>`}
-  </section>
-  <section class="tarjeta">
-    <h2>${ICO.okc} Facturas cargadas <span class="cuenta">${busca ? `${facts.length} de ${todasFacts.length}` : facts.length}</span></h2>
-    ${facts.length ? `<div class="tabla"><table><thead><tr><th>Fecha</th><th>N° factura</th><th>Transporte</th><th>HR</th><th>Valor HR</th><th>Neto</th><th>IVA</th><th>Total</th><th>Diferencia (neto − HR)</th><th>Cargó</th><th></th></tr></thead><tbody>
-      ${facts.map(f => { const v = valorHRs(f); return `<tr>
-        <td data-t="Fecha">${fechaAr(f.fecha)}</td><td data-t="N° factura"><b>${h(f.numero)}</b>${f.obs ? `<small class="det">${h(f.obs)}</small>` : ''}</td>
+        <td data-t="Viaje"><div>${x ? `${h(fletero(x.fletero))} · ${fechaAr(x.fecha).slice(0, 5)} <small class="det">${h(lugares(x.tramo.origenes))} → ${h(lugares(x.tramo.destinos))}</small>` : '<span class="nota">Sin viaje</span>'}</div></td>
+        <td data-t="Valor" class="num">${r.sinHR ? '<span class="estado e-demora" title="Se entregó, pero su HR no está en la planilla del sistema">Sin HR en la planilla</span>' : plata(r.valor)}</td><td data-t="Remitos" class="num">${h(r.remitos ?? '')}</td></tr>`; }).join('')}
+      </tbody></table></div>`;
+  const tablaFact = () => `<div class="tabla tabla-fac"><table><thead><tr><th>Fecha</th><th>N° factura</th><th>Transporte</th><th>HR</th><th class="num">Valor HR</th><th class="num">Neto</th><th class="num">IVA</th><th class="num">Total</th><th class="num">Diferencia<br>(neto − HR)</th><th>Cargó</th><th></th></tr></thead><tbody>
+      ${g.filas.map(f => { const v = valorHRs(f); return `<tr>
+        <td data-t="Fecha">${fechaAr(f.fecha)}</td><td data-t="N° factura"><div><b>${h(f.numero)}</b>${f.obs ? `<small class="det">${h(f.obs)}</small>` : ''}</div></td>
         <td data-t="Transporte">${h(f.transporte)}</td><td data-t="HR">${(f.detalle || []).map(d => h(d.embarque)).join(', ')}</td>
         <td data-t="Valor HR" class="num">${plata(v)}</td><td data-t="Neto" class="num">${plata(f.neto)}</td><td data-t="IVA" class="num">${plata(f.iva)}</td>
-        <td data-t="Total" class="num"><b>${plata(f.total)}</b></td><td data-t="Diferencia" class="num">${textoDif((f.neto || 0) - v, v)}</td>
+        <td data-t="Total" class="num"><b>${plata(f.total)}</b></td><td data-t="Diferencia" class="num dif">${v ? textoDif((f.neto || 0) - v, v) : '<span class="nota">Sin valor de HR</span>'}</td>
         <td data-t="Cargó">${h(f.usuario?.nombre)}</td>
         <td class="acciones"><span class="mini-acc"><button class="boton mini editar editar-fac" data-id="${h(f.id)}">${ICO.lapiz} Editar</button>
           ${esAdmin() || f.usuario?.uid === S.yo.uid ? `<button class="boton mini peligro borrar-fac" data-id="${h(f.id)}">${ICO.tacho} Borrar</button>` : ''}</span></td></tr>`; }).join('')}
-    </tbody></table></div>` : `<p class="vacio">${todasFacts.length ? 'Ninguna factura coincide con la búsqueda.' : 'Todavía no se cargó ninguna factura.'}</p>`}
+    </tbody></table></div>`;
+  const vacio = verPend ? (pend.length ? 'Ninguna HR pendiente coincide con la búsqueda.' : 'No hay HR pendientes de facturación. 👍')
+    : (todasFacts.length ? 'Ninguna factura coincide con la búsqueda.' : 'Todavía no se cargó ninguna factura.');
+  const otras = verPend ? facts.length : lista.length;
+
+  // Al redibujar se conserva el cursor del buscador y, con el teclado, el foco de las tarjetas y las páginas.
+  const act = document.activeElement, cursor = act?.id === 'buscarFac' ? act.selectionStart : null;
+  const foco = act?.id === 'porPagina' ? '#porPagina' : act?.name === 'transporte' ? '#fFiltroFac [name=transporte]' : act?.dataset?.ver ? `[data-ver=${act.dataset.ver}]` : null;
+  $('#app').innerHTML = `
+  <div class="titulo"><h1>${ICO.recibo} Facturación</h1><span class="info">HR recibidas desde el ${fechaAr(DESDE_HR)}</span></div>
+  <div class="kpis kpis-fac">
+    ${tarjeta('pend', 'k-faltan', ICO.reloj, lista, pend, 'Pendientes de facturación', `${plata(sumaPend)} en HR`)}
+    ${tarjeta('fact', 'k-visados', ICO.okc, facts, todasFacts, 'Facturado', `${plata(sumaFact)} neto`)}
+  </div>
+  <section class="tarjeta">
+    <h2>${verPend ? `${ICO.reloj} Pendientes de facturación` : `${ICO.okc} Facturas cargadas`}</h2>
+    ${verPend ? '<p class="info">Tilda las HR que cubre una factura del transporte y cárgala: queda el valor de las HR contra lo facturado.</p>' : ''}
+    <form class="filtros filtros-fac" id="fFiltroFac">
+      <label>Buscar <input type="search" id="buscarFac" value="${h(B.q)}" placeholder="HR, N° de factura, transporte, importe…" autocomplete="off"></label>
+      <label>Transporte <select name="transporte"><option value="">Todos</option>
+      ${transportes.map(t => `<option ${F.transporte[F.ver] === t ? 'selected' : ''}>${h(t)}</option>`).join('')}</select></label></form>
+    ${g.de ? (verPend ? tablaPend() : tablaFact()) + pieTabla(g) : `<p class="vacio">${vacio}</p>`}
+    ${busca && !g.de && otras ? `<p><button type="button" class="boton chico" data-ver="${verPend ? 'fact' : 'pend'}">Hay ${otras} en ${verPend ? 'Facturado' : 'Pendientes'}: ver</button></p>` : ''}
+    ${verPend && lista.length ? `<div class="botones barra-fac"><button class="primario" id="cargarFac" disabled></button></div>` : ''}
   </section>`;
 
-  $('#fFiltroFac').onchange = e => { S.filtroFac.transporte = e.target.value; pantallaFacturacion(); };
-  const elegidas = () => [...document.querySelectorAll('.selHR:checked')].map(c => pend.find(r => r.id === c.value)).filter(Boolean);
+  const q = $('#buscarFac');
+  if (cursor !== null) { q.focus(); q.setSelectionRange(cursor, cursor); } else if (foco) $(foco)?.focus();
+  $('#fFiltroFac').onsubmit = e => e.preventDefault();
+  q.oninput = () => { B.q = q.value; sincronizarBarra(); pantallaFacturacion(); }; // es el mismo buscador de la barra
+  $('#fFiltroFac [name=transporte]').onchange = e => { F.transporte[F.ver] = e.target.value; pantallaFacturacion(); };
+  document.querySelectorAll('[data-ver]').forEach(b => (b.onclick = () => { F.ver = b.dataset.ver; pantallaFacturacion(); }));
+  document.querySelectorAll('[data-pag]').forEach(b => (b.onclick = () => { F.pag[F.ver] = +b.dataset.pag; pantallaFacturacion(); }));
+  if ($('#porPagina')) $('#porPagina').onchange = e => { localStorage.setItem('fac_por_pagina', e.target.value); pantallaFacturacion(); };
+
+  const elegidas = () => pend.filter(r => S.selHR.has(r.id));   // también las tildadas en otras páginas
+  const todas = $('#todasHR'), casillas = [...document.querySelectorAll('.selHR')];
   const actualizar = () => {
-    document.querySelectorAll('.selHR').forEach(c => S.selHR[c.checked ? 'add' : 'delete'](c.value));
+    casillas.forEach(c => S.selHR[c.checked ? 'add' : 'delete'](c.value));
+    if (todas) todas.checked = casillas.every(c => c.checked);
     const l = elegidas(), b = $('#cargarFac'); if (!b) return;
     b.disabled = !l.length;
     b.innerHTML = ICO.recibo + (l.length ? ` Cargar factura de ${l.length} HR (${plata(l.reduce((s, r) => s + (r.valor || 0), 0))})` : ' Cargar factura de las HR elegidas');
   };
-  document.querySelectorAll('.selHR').forEach(c => (c.onchange = actualizar));
-  const todas = $('#todasHR');
-  if (todas) todas.onchange = () => { document.querySelectorAll('.selHR').forEach(c => (c.checked = todas.checked)); actualizar(); };
+  casillas.forEach(c => (c.onchange = actualizar));
+  if (todas) todas.onchange = () => { casillas.forEach(c => (c.checked = todas.checked)); actualizar(); };
   actualizar();
   if ($('#cargarFac')) $('#cargarFac').onclick = () => {
     const l = elegidas();
@@ -1241,7 +1299,7 @@ function dialogoFactura(f, hrs) {
   const d = $('#dlg');
   d.innerHTML = `<form method="dialog" id="fFac" novalidate>
     <h2>${ICO.recibo} ${f ? 'Editar factura' : 'Cargar factura'}</h2>
-    <p class="info">${det.length} HR: ${det.map(x => h(x.embarque)).join(', ')} · ${h([...new Set(det.map(x => x.fletero))].join(', '))}<br>Valor de las HR: <b>${plata(valor)}</b></p>
+    <p class="info">${det.length} HR: ${det.map(x => h(x.embarque)).join(', ')} · ${h([...new Set(det.map(x => x.fletero))].join(', '))}<br>Valor de las HR: <b>${valor ? plata(valor) : 'sin valor en la planilla'}</b></p>
     <div class="fila2">
       <label>N° de factura <input name="numero" required placeholder="ej. A 0001-00001234" value="${h(f?.numero || '')}" autocomplete="off"></label>
       <label>Fecha <input type="date" name="fecha" value="${h(f?.fecha || hoy())}" max="${hoy()}"></label>
@@ -1262,7 +1320,7 @@ function dialogoFactura(f, hrs) {
   const calc = () => {
     if (!ivaTocado) fm.iva.value = fm.neto.value === '' ? '' : (Math.round(num(fm.neto.value) * 21) / 100).toFixed(2);
     fm.total.value = fm.neto.value === '' ? '' : (num(fm.neto.value) + num(fm.iva.value)).toFixed(2);
-    $('#difFac').innerHTML = fm.neto.value === '' ? '' : `Neto contra valor de las HR: ${textoDif(num(fm.neto.value) - valor, valor)}`;
+    $('#difFac').innerHTML = fm.neto.value === '' || !valor ? '' : `Neto contra valor de las HR: ${textoDif(num(fm.neto.value) - valor, valor)}`;
   };
   fm.neto.oninput = calc;
   fm.iva.oninput = () => { ivaTocado = true; calc(); };

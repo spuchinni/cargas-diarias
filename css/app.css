@@ -348,6 +348,17 @@ tr.sinviaje td { background: var(--mal2); }
 .barra-fac { margin-top: 12px; }
 .barra-fac .primario { flex: 0 1 auto; }
 .ok-dif { color: var(--ok); }
+.kpis.kpis-fac { grid-template-columns: repeat(2, 1fr); }
+.kpis-fac .k-num small { font-size: .9rem; font-weight: 600; color: rgba(255,255,255,.85); }
+.filtros-fac { grid-template-columns: 2fr 1fr; }
+.tabla-fac td.num { white-space: nowrap; }
+.tabla-fac td.dif { white-space: normal; min-width: 122px; }
+.paginas { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: 8px 24px; margin-top: 12px; font-size: .88rem; }
+.paginas label { display: flex; align-items: center; gap: 8px; margin: 0; }
+.paginas select { width: auto; margin: 0; padding: 6px 8px; }
+.pag-botones { display: inline-flex; align-items: center; gap: 10px; }
+.paginas .boton:disabled { opacity: .45; cursor: default; }
+@media (max-width: 760px) { .filtros-fac { grid-template-columns: 1fr; } .paginas { justify-content: center; } }
 .fila3.fac { grid-template-columns: 1fr 1fr 1fr; }
 @media (max-width: 760px) { .fila3.fac { grid-template-columns: 1fr; } }
 
