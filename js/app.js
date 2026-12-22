@@ -192,6 +192,13 @@ function suscribir() {
   if (puedeFacturar()) bajas.push(Datos.escuchar('facturas', l => { S.facturas = l; recalcular(); }, err));
 }
 
+// Normalmente se bajan solo 60 días. Facturación (y buscar en HR) necesita todas las HR desde DESDE_HR,
+// y los viajes desde un mes antes para poder cruzarlas.
+function bajarTodasLasHR() {
+  const piso = sumarDias(DESDE_HR, -30);
+  if (S.desde > piso) { S.desde = piso; suscribir(); }
+}
+
 function recalcular() {
   if (!Object.values(S.listo).every(Boolean)) return;
   S.cruce = calcularCruce(S.viajes, S.recs, cat(), hoy());
@@ -558,8 +565,7 @@ let listarInicio = null, limpiarBusqueda = () => {}, sincronizarBarra = () => {}
     pintarFechas(B);
     if (ruta() === 'detalle') { if (hayBusqueda(B)) location.hash = 'inicio'; return; }
     if (k === 'inicio') return listarInicio?.();
-    // Al buscar en HR o Facturación baja también las recepciones viejas (normalmente solo hay 60 días).
-    if ((k === 'hr' || k === 'facturacion') && hayBusqueda(B) && S.desde > DESDE_HR) { S.desde = DESDE_HR; suscribir(); }
+    if (k === 'hr' && hayBusqueda(B)) bajarTodasLasHR();
     if (k === 'catalogos') return filtrarCatalogos();   // no se redibuja: se puede estar editando
     ir();
   };
@@ -1152,6 +1158,7 @@ function celdaFactura(f, r) {
 }
 
 function pantallaFacturacion() {
+  bajarTodasLasHR();   // las pendientes se ven siempre, por viejas que sean
   const fx = facturaPorHR();
   const aTramo = recepcionATramo();
   const tramos = Object.fromEntries(tramosPlanos(S.viajes).map(x => [x.id, x]));
