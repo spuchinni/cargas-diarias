@@ -38,6 +38,7 @@ frena ningún programa nuevo.
    Las pestañas de HR salen de la planilla más nueva de la carpeta, aunque tenga más de 36 hs (en ese caso no se
    sube a la app, solo se copia). Las HR (y sus alertas) van **desde el 23/11/2026** (última semana de noviembre,
    cuando se empezó a usar la app): se cambia con `desdeHR` en `config.ini`. En la app es `DESDE_HR` (js/semilla.js).
+   Las HR que no hay que avisar más van en `ignorarHR` (números separados por coma); sin esa línea ignora la 824509 y la 6709.
 
 ## HR manuales automáticas (HRManuales.bas)
 Los embarques que se cargan **directo en el sistema** (comprobantes con tipo de pedido **RSV**: Cepas y Loginter) no salen

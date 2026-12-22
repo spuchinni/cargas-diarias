@@ -110,6 +110,7 @@ Private Sub LeerConfig()
     cfg("carpetaHR") = ""
     cfg("horasHR") = "36"
     cfg("desdeHR") = "2026-11-23"          ' cruce con HR desde la ultima semana de noviembre (igual que la app)
+    cfg("ignorarHR") = "824509, 6709"      ' HR que no salen en las alertas (de noviembre, antes de usar la app)
     cfg("mailPara") = ""                   ' sin destinatarios no se manda mail
     cfg("mailCC") = ""
     f = ThisWorkbook.Path & "\config.ini"
@@ -399,18 +400,19 @@ Private Function TramoDe(ByVal nums As Collection, ByVal fecha As String, ByVal 
 End Function
 
 ' Lo que esta en el sistema o en HR_manuales y no en la app: las HR de la planilla sin viaje (sobrantes del cruce) y las
-' HR manuales que no estan en la planilla ni en ningun viaje. "fuente" dice de donde sale cada una.
+' HR manuales que no estan en la planilla ni en ningun viaje. "fuente" dice de donde sale cada una. Las de ignorarHR (config.ini) no se avisan.
 Private Function FaltanEnLaApp(ByVal cruce As Object, ByVal tramos As Collection) As Collection
-    Dim res As New Collection, r As Variant, m As Variant, esta As Boolean, d As Object
+    Dim res As New Collection, r As Variant, m As Variant, esta As Boolean, d As Object, ignorar As Collection
+    Set ignorar = NumerosEmbarque(CStr(cfg("ignorarHR")))
     For Each r In cruce("sobrantes")
-        If r("fecha") >= cfg("desdeHR") Then
+        If r("fecha") >= cfg("desdeHR") And Not Interseca(r("_nums"), ignorar) Then
             Set d = r
             If ManualDe(d("_nums"), d("fecha")) Is Nothing Then d("fuente") = "Saadis" Else d("fuente") = "HR manual"
             res.Add d
         End If
     Next
     For Each m In hrManuales
-        If m("fecha") >= cfg("desdeHR") Then
+        If m("fecha") >= cfg("desdeHR") And Not Interseca(m("_nums"), ignorar) Then
             esta = False
             For Each r In cruce("recs")
                 If Abs(Dias(m("fecha"), r("fecha"))) <= VENTANA_EMBARQUE Then
