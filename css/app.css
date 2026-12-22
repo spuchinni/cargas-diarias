@@ -442,8 +442,9 @@ body.navidad .esquina{display:block;position:fixed;right:8px;bottom:4px;z-index:
 .tag.poner-emb:hover { border-color: var(--marca); }
 .tag.poner-emb.falta { background: none; border: 1px dashed var(--marca); }
 
-/* buscador de Inicio */
+/* buscador de la barra (busca en la pantalla actual) */
 .busca-barra { position: relative; flex: 0 1 540px; min-width: 0; margin-right: auto; display: flex; gap: 6px; align-items: center; }
+.busca-barra.sin-uso { visibility: hidden; }
 #fechasBtn { flex: none; white-space: nowrap; }
 #fechasBtn.activo { background: #ffd54f; color: #1b2430; }
 #fechasPop { position: absolute; top: calc(100% + 8px); right: 0; z-index: 6; display: flex; gap: 10px; align-items: end; flex-wrap: wrap;

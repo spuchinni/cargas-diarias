@@ -10,9 +10,11 @@ const S = {
   yo: null, viajes: [], fleteros: [], lugaresCol: [], choferes: [], recs: [], usuarios: [],
   listo: { fleteros: false, lugares: false, choferes: false, viajes: false },
   desde: sumarDias(hoy(), -60),            // período que se baja de la base (más los viajes abiertos)
-  filtro: { desde: sumarDias(hoy(), -15), hasta: '', fletero: '', tipo: '', estado: '', texto: '' },
+  filtro: { desde: sumarDias(hoy(), -15), hasta: '', fletero: '', tipo: '', estado: '' },
   pestaña: 'faltan',
-  buscar: '', bDesde: '', bHasta: '',       // buscador de Inicio (sin fechas = todos los viajes)
+  // Buscador de la barra: cada pantalla recuerda su texto y sus fechas (en Inicio, sin fechas = todos los viajes).
+  busca: Object.fromEntries(['inicio', 'viajes', 'hr', 'facturacion', 'resumen', 'catalogos'].map(k => [k, { q: '', desde: '', hasta: '' }])),
+  selHR: new Set(),                         // HR tildadas en Facturación (se conservan al buscar)
   cruce: { porCarga: {}, sobrantes: [], hasta: '' },
 };
 let bajas = [];
@@ -326,7 +328,7 @@ const RUTAS = {
 };
 const ruta = () => (location.hash.slice(1).split('?')[0] || 'inicio');
 const params = () => new URLSearchParams(location.hash.split('?')[1] || '');
-window.addEventListener('hashchange', () => { cerrarMenu(); if (S.yo?.rol) { armarMenu(); ir(); scrollTo(0, 0); } });
+window.addEventListener('hashchange', () => { cerrarMenu(); S.selHR.clear(); if (S.yo?.rol) { armarMenu(); ir(); scrollTo(0, 0); } });
 
 function armarMenu() {
   $('#menuLista').innerHTML = Object.entries(RUTAS).filter(([, r]) => r.txt && (!r.admin || esAdmin()) && (!r.ver || r.ver()))
@@ -343,11 +345,13 @@ $('#menuBtn').onclick = e => {
 };
 document.addEventListener('click', e => { if (!e.target.closest('#menuLista')) cerrarMenu(); });
 
+const puedeVer = r => !!r && (!r.admin || esAdmin()) && (!r.ver || r.ver());
 function ir() {
   if (!S.yo?.rol || !Object.values(S.listo).every(Boolean)) return;
   const r = RUTAS[ruta()];
   if (ruta() === 'viaje' && esRobot()) { location.hash = 'inicio'; return; } // el robot no carga viajes
-  (r && (!r.admin || esAdmin()) && (!r.ver || r.ver()) ? r.fn : pantallaInicio)();
+  sincronizarBarra();
+  (puedeVer(r) ? r.fn : pantallaInicio)();
 }
 
 // ───────────── entrar ─────────────
@@ -485,15 +489,15 @@ function pantallaInicio() {
   </div>
   <section class="lista-viajes" id="listaInicio"></section>`;
   const listar = () => {
-    const q = norm(S.buscar.trim()), busca = !!(q || S.bDesde || S.bHasta);
+    const B = S.busca.inicio, q = norm(B.q), busca = !!(q || B.desde || B.hasta);
     document.querySelectorAll('.kpi').forEach(b => b.classList.toggle('apagado', busca));
     if (busca) {
       // Sin "Desde" busca en todos los viajes: la primera vez baja también los viejos (normalmente solo hay 60 días).
-      const piso = S.bDesde || '2000-01-01';
+      const piso = B.desde || '2000-01-01';
       if (piso < S.desde) { S.desde = piso; $('#listaInicio').innerHTML = '<p class="info">Buscando…</p>'; suscribir(); return; }
-      const l = buscarViajes(q, S.bDesde, S.bHasta);
-      const rango = S.bDesde || S.bHasta ? ` · ${S.bDesde ? 'desde el ' + fechaAr(S.bDesde) : ''}${S.bDesde && S.bHasta ? ' ' : ''}${S.bHasta ? 'hasta el ' + fechaAr(S.bHasta) : ''}` : ' · todas las fechas';
-      $('#listaInicio').innerHTML = `<p class="info">${l.length ? `${l.length} viaje${l.length > 1 ? 's' : ''}` : 'Ningún viaje'}${q ? ` con “${h(S.buscar.trim())}”` : ''}${rango}.</p>` +
+      const l = buscarViajes(q, B.desde, B.hasta);
+      const rango = B.desde || B.hasta ? ` · ${B.desde ? 'desde el ' + fechaAr(B.desde) : ''}${B.desde && B.hasta ? ' ' : ''}${B.hasta ? 'hasta el ' + fechaAr(B.hasta) : ''}` : ' · todas las fechas';
+      $('#listaInicio').innerHTML = `<p class="info">${l.length ? `${l.length} viaje${l.length > 1 ? 's' : ''}` : 'Ningún viaje'}${q ? ` con “${h(B.q.trim())}”` : ''}${rango}.</p>` +
         (l.length ? `<div class="grilla">${l.map(tarjetaViaje).join('')}</div>` : '');
       return;
     }
@@ -506,35 +510,70 @@ function pantallaInicio() {
   document.querySelectorAll('.kpi').forEach(b => (b.onclick = () => { S.pestaña = b.dataset.k; limpiarBusqueda(); pantallaInicio(); }));
 }
 
-// Buscador de la barra de arriba: muestra los resultados en Inicio (si está en otra pantalla, lo lleva a Inicio).
-let listarInicio = null, limpiarBusqueda = () => {};
+// Buscador de la barra de arriba: busca en la pantalla en la que se está (en el detalle de un viaje, lleva a Inicio).
+// fechas: si el botón "Fechas" filtra esa pantalla ("Todos los viajes" ya tiene sus propias fechas).
+const BUSCADOR = {
+  inicio: { txt: 'Buscar viaje: embarque, transporte, chofer, lugar…', fechas: true },
+  viajes: { txt: 'Buscar en todos los viajes: embarque, chofer, lugar…' },
+  hr: { txt: 'Buscar HR: embarque, transporte, lugar, factura…', fechas: true },
+  facturacion: { txt: 'Buscar en facturación: HR, N° de factura, transporte, importe…', fechas: true },
+  resumen: { txt: 'Buscar transporte…' },
+  catalogos: { txt: 'Buscar transporte, lugar, chofer o usuario…' },
+};
+const pantallaBusca = () => (BUSCADOR[ruta()] && puedeVer(RUTAS[ruta()]) ? ruta() : 'inicio');
+// ¿La fila pasa el buscador de la pantalla? Los importes se comparan con 4 cifras o más (si no, "209" traería de todo).
+function pasaBusqueda(B, fecha, textos, importes = []) {
+  if (B.desde && fecha < B.desde || B.hasta && fecha > B.hasta) return false;
+  const q = norm(B.q); if (!q) return true;
+  if (norm(textos.join(' ')).includes(q)) return true;
+  const n = q.replace(/ /g, '');
+  return /^\d{4,}$/.test(n) && importes.some(i => String(Math.round(i || 0)).includes(n));
+}
+const hayBusqueda = B => !!(norm(B.q) || B.desde || B.hasta);
+const textosTramo = x => (x ? [fletero(x.fletero), chofer(x.viaje.chofer), lugares(x.tramo.origenes), lugares(x.tramo.destinos)] : []);
+
+let listarInicio = null, limpiarBusqueda = () => {}, sincronizarBarra = () => {};
 {
-  const bb = $('#buscarBarra');
-  bb.oninput = () => {
-    S.buscar = bb.value;
-    if (ruta() !== 'inicio') { if (bb.value.trim()) location.hash = 'inicio'; return; }
-    listarInicio?.();
+  const bb = $('#buscarBarra'), fb = $('#fechasBtn'), pop = $('#fechasPop'), de = $('#bDesde'), ha = $('#bHasta');
+  const abrir = si => { pop.hidden = !si; fb.setAttribute('aria-expanded', String(si)); };
+  const pintarFechas = B => {
+    const corta = f => fechaAr(f).slice(0, 5);
+    $('#fechasTxt').textContent = B.desde || B.hasta ? `${B.desde ? corta(B.desde) : '…'} a ${B.hasta ? corta(B.hasta) : 'hoy'}` : 'Fechas';
+    fb.classList.toggle('activo', !!(B.desde || B.hasta));
   };
+  // Pone en la barra lo buscado en la pantalla actual. En el formulario de un viaje no se muestra (se perdería lo escrito).
+  sincronizarBarra = () => {
+    const k = pantallaBusca(), B = S.busca[k];
+    if (bb.value !== B.q) bb.value = B.q;
+    if (document.activeElement !== de && de.value !== B.desde) de.value = B.desde;
+    if (document.activeElement !== ha && ha.value !== B.hasta) ha.value = B.hasta;
+    bb.placeholder = BUSCADOR[k].txt; bb.setAttribute('aria-label', BUSCADOR[k].txt.replace(/[:…].*$/, ''));
+    fb.hidden = !BUSCADOR[k].fechas; if (fb.hidden) abrir(false);
+    document.querySelector('.busca-barra').classList.toggle('sin-uso', ruta() === 'viaje');
+    pintarFechas(B);
+  };
+  const buscar = () => {
+    const k = pantallaBusca(), B = S.busca[k];
+    Object.assign(B, { q: bb.value, desde: de.value, hasta: ha.value });
+    pintarFechas(B);
+    if (ruta() === 'detalle') { if (hayBusqueda(B)) location.hash = 'inicio'; return; }
+    if (k === 'inicio') return listarInicio?.();
+    // Al buscar en HR o Facturación baja también las recepciones viejas (normalmente solo hay 60 días).
+    if ((k === 'hr' || k === 'facturacion') && hayBusqueda(B) && S.desde > DESDE_HR) { S.desde = DESDE_HR; suscribir(); }
+    if (k === 'catalogos') return filtrarCatalogos();   // no se redibuja: se puede estar editando
+    ir();
+  };
+  bb.oninput = buscar;
   bb.onkeydown = e => {
-    if (e.key === 'Escape') { S.buscar = bb.value = ''; if (ruta() === 'inicio') listarInicio?.(); }
+    if (e.key === 'Escape') { bb.value = ''; buscar(); }
     if (e.key === 'Enter') bb.blur();
   };
   // Botón de fechas al lado del buscador: abre Desde / Hasta
-  const fb = $('#fechasBtn'), pop = $('#fechasPop'), de = $('#bDesde'), ha = $('#bHasta');
-  const abrir = si => { pop.hidden = !si; fb.setAttribute('aria-expanded', String(si)); };
   fb.onclick = e => { e.stopPropagation(); abrir(pop.hidden); };
   document.addEventListener('click', e => { if (!e.target.closest('.busca-barra')) abrir(false); });
-  const fechas = () => {
-    S.bDesde = de.value; S.bHasta = ha.value;
-    const corta = f => fechaAr(f).slice(0, 5);
-    $('#fechasTxt').textContent = S.bDesde || S.bHasta ? `${S.bDesde ? corta(S.bDesde) : '…'} a ${S.bHasta ? corta(S.bHasta) : 'hoy'}` : 'Fechas';
-    fb.classList.toggle('activo', !!(S.bDesde || S.bHasta));
-    if (ruta() !== 'inicio') { if (S.bDesde || S.bHasta) location.hash = 'inicio'; return; }
-    listarInicio?.();
-  };
-  de.onchange = ha.onchange = fechas;
-  $('#fechasBorrar').onclick = () => { de.value = ha.value = ''; fechas(); abrir(false); };
-  limpiarBusqueda = () => { S.buscar = bb.value = de.value = ha.value = ''; fechas(); };
+  de.onchange = ha.onchange = buscar;
+  $('#fechasBorrar').onclick = () => { de.value = ha.value = ''; buscar(); abrir(false); };
+  limpiarBusqueda = () => { bb.value = de.value = ha.value = ''; buscar(); };
 }
 
 // Buscador de Inicio: todos los viajes (con algún tramo entre Desde y Hasta, si se ponen) (abiertos y cerrados), los más nuevos primero.
@@ -899,7 +938,7 @@ function pantallaViaje() {
 
 // ───────────── todos los viajes (un renglón por tramo) ─────────────
 function filtrar() {
-  const F = S.filtro, txt = norm(F.texto);
+  const F = S.filtro, txt = norm(S.busca.viajes.q);
   return tramosPlanos(S.viajes).filter(x =>
     (!F.desde || x.fecha >= F.desde) && (!F.hasta || x.fecha <= F.hasta) &&
     (!F.fletero || x.fletero === F.fletero) && (!F.tipo || x.viaje.tipo === F.tipo) &&
@@ -939,7 +978,6 @@ function pantallaViajes() {
       <label>Tipo <select name="tipo"><option value="">Todos</option>${Object.entries(TIPOS).map(([k, t]) => `<option value="${k}" ${F.tipo === k ? 'selected' : ''}>${t.nombre}</option>`).join('')}</select></label>
       <label>Transporte <select name="fletero"><option value="">Todos</option>
         ${visibles(S.fleteros).map(f => `<option value="${h(f.id)}" ${F.fletero === f.id ? 'selected' : ''}>${h(f.nombre)}</option>`).join('')}</select></label>
-      <label>Buscar <input type="search" name="texto" value="${h(F.texto)}" placeholder="embarque, chofer, lugar…"></label>
     </form>
     <div class="estados">
       <button class="chip ${!F.estado ? 'si' : ''}" data-e="">Todos</button>
@@ -968,7 +1006,7 @@ function pantallaViajes() {
     if (d.desde && d.desde < S.desde) { S.desde = d.desde; suscribir(); return; }
     pantallaViajes();
   };
-  if (foco) { const el = fF.querySelector(`[name=${foco}]`); if (el) { el.focus(); if (el.type === 'search') el.setSelectionRange(99, 99); } }
+  if (foco) { const el = fF.querySelector(`[name=${foco}]`); if (el) el.focus(); }
   document.querySelectorAll('.estados .chip').forEach(b => (b.onclick = () => { S.filtro.estado = b.dataset.e; pantallaViajes(); }));
   $('#excel').onclick = () => exportar(lista);
 }
@@ -1021,11 +1059,14 @@ function recepcionATramo() {
 }
 
 function pantallaHR() {
-  const sob = S.cruce.sobrantes.filter(r => r.fecha >= DESDE_HR).sort((a, b) => b.fecha.localeCompare(a.fecha));
+  const B = S.busca.hr, busca = hayBusqueda(B), fx = busca && puedeFacturar() ? facturaPorHR() : {};
+  const pasa = (r, x) => pasaBusqueda(B, r.fecha, [r.embarque, tteHR(r, x), ...textosTramo(x), fx[r.id]?.numero], [r.valor]);
+  const nada = '<p class="vacio">Nada coincide con la búsqueda.</p>';
+  const sob = S.cruce.sobrantes.filter(r => r.fecha >= DESDE_HR && pasa(r)).sort((a, b) => b.fecha.localeCompare(a.fecha));
   const aTramo = recepcionATramo();
   const tramos = Object.fromEntries(tramosPlanos(S.viajes).map(x => [x.id, x]));
   const cruce = S.recs.filter(r => r.fecha >= DESDE_HR).sort((a, b) => b.fecha.localeCompare(a.fecha) || a.embarque.localeCompare(b.embarque))
-    .map(r => ({ r, x: tramos[aTramo[r.id]] }));
+    .map(r => ({ r, x: tramos[aTramo[r.id]] })).filter(c => pasa(c.r, c.x));
   const conViaje = cruce.filter(c => c.x).length;
   $('#app').innerHTML = `
   <section class="tarjeta">
@@ -1037,12 +1078,12 @@ function pantallaHR() {
   </section>
   <details class="tarjeta" ${sob.length ? 'open' : ''}><summary><h2>${ICO.alerta} HR recibidas sin viaje registrado (${sob.length})</h2></summary>
     <p class="info">Llegaron a ADA desde el ${fechaAr(DESDE_HR)} pero nadie las registró (o se registraron con otro transporte o fecha).</p>
-    ${sob.length ? tablaRecs(sob) : '<p class="vacio">Ninguna. Todo lo recibido tiene su viaje. 👍</p>'}
+    ${sob.length ? tablaRecs(sob) : busca ? nada : '<p class="vacio">Ninguna. Todo lo recibido tiene su viaje. 👍</p>'}
   </details>
   <details class="tarjeta" open><summary><h2>${ICO.enlace} Cruce con la planilla de HR (${conViaje} de ${cruce.length} con viaje)</h2></summary>
     <p class="info">Cada HR recibida desde el ${fechaAr(DESDE_HR)} con el viaje de la app que le corresponde
       (por N° de embarque, o por transporte y fecha ≈).</p>
-    ${cruce.length ? tablaCruce(cruce) : '<p class="vacio">Todavía no hay recepciones desde esa fecha.</p>'}
+    ${cruce.length ? tablaCruce(cruce) : busca ? nada : '<p class="vacio">Todavía no hay recepciones desde esa fecha.</p>'}
   </details>`;
   const subir = async archivo => {
     try {
@@ -1108,28 +1149,36 @@ function pantallaFacturacion() {
   const pend = S.recs.filter(r => r.fecha >= DESDE_HR && !fx[r.id]).sort((a, b) => a.fecha.localeCompare(b.fecha) || a.embarque.localeCompare(b.embarque))
     .map(r => ({ ...r, fletero: tteHR(r, tramos[aTramo[r.id]]) }));
   const transportes = [...new Set(pend.map(r => r.fletero).filter(Boolean))].sort();
-  const lista = pend.filter(r => !F.transporte || r.fletero === F.transporte);
-  const facts = [...(S.facturas || [])].sort((a, b) => b.fecha.localeCompare(a.fecha) || (b.creado || 0) - (a.creado || 0));
-  const sumaPend = pend.reduce((s, r) => s + (r.valor || 0), 0);
+  const B = S.busca.facturacion, busca = hayBusqueda(B);
+  // Las tildadas quedan siempre a la vista, así se pueden buscar y juntar varias HR en una misma factura.
+  const pendientes = new Set(pend.map(r => r.id));
+  S.selHR.forEach(i => pendientes.has(i) || S.selHR.delete(i));
+  const lista = pend.filter(r => S.selHR.has(r.id) || (!F.transporte || r.fletero === F.transporte) &&
+    pasaBusqueda(B, r.fecha, [r.embarque, r.fletero, ...textosTramo(tramos[aTramo[r.id]])], [r.valor]));
+  const filtrada = busca || !!F.transporte;
+  const todasFacts = S.facturas || [];
+  const facts = todasFacts.filter(f => pasaBusqueda(B, f.fecha, [f.numero, f.transporte, f.obs, f.usuario?.nombre, ...(f.detalle || []).map(d => d.embarque)],
+    [f.neto, f.iva, f.total, valorHRs(f)])).sort((a, b) => b.fecha.localeCompare(a.fecha) || (b.creado || 0) - (a.creado || 0));
+  const sumaPend = lista.reduce((s, r) => s + (r.valor || 0), 0);
   $('#app').innerHTML = `
   <div class="titulo"><h1>${ICO.recibo} Facturación</h1></div>
   <p class="info">HR recibidas desde el ${fechaAr(DESDE_HR)}. Tilda las HR que cubre una factura del transporte y cárgala: queda el valor de las HR contra lo facturado.</p>
   <section class="tarjeta">
-    <div class="titulo"><h2>${ICO.reloj} Pendientes de facturación <span class="cuenta">${pend.length}</span></h2><span class="info">${plata(sumaPend)} en HR</span></div>
+    <div class="titulo"><h2>${ICO.reloj} Pendientes de facturación <span class="cuenta">${filtrada ? `${lista.length} de ${pend.length}` : pend.length}</span></h2><span class="info">${plata(sumaPend)} en HR</span></div>
     <form class="filtros" id="fFiltroFac"><label>Transporte <select name="transporte"><option value="">Todos</option>
       ${transportes.map(t => `<option ${F.transporte === t ? 'selected' : ''}>${h(t)}</option>`).join('')}</select></label></form>
     ${lista.length ? `<div class="tabla"><table><thead><tr><th><input type="checkbox" id="todasHR" aria-label="Elegir todas"></th><th>Fecha recep.</th><th>N° embarque</th><th>Transporte</th><th>Viaje en la app</th><th>Valor HR</th><th>Remitos</th></tr></thead><tbody>
       ${lista.map(r => { const x = tramos[aTramo[r.id]]; return `<tr>
-        <td><input type="checkbox" class="selHR" value="${h(r.id)}" aria-label="Elegir ${h(r.embarque)}"></td>
+        <td><input type="checkbox" class="selHR" value="${h(r.id)}" ${S.selHR.has(r.id) ? 'checked' : ''} aria-label="Elegir ${h(r.embarque)}"></td>
         <td data-t="Fecha">${fechaAr(r.fecha)}</td><td data-t="Embarque">${h(r.embarque)}</td><td data-t="Transporte">${h(r.fletero)}</td>
         <td data-t="Viaje">${x ? `${h(fletero(x.fletero))} · ${fechaAr(x.fecha).slice(0, 5)} <small class="det">${h(lugares(x.tramo.origenes))} → ${h(lugares(x.tramo.destinos))}</small>` : '<span class="nota">Sin viaje</span>'}</td>
         <td data-t="Valor" class="num">${plata(r.valor)}</td><td data-t="Remitos" class="num">${h(r.remitos ?? '')}</td></tr>`; }).join('')}
       </tbody></table></div>
       <div class="botones barra-fac"><button class="primario" id="cargarFac" disabled>${ICO.recibo} Cargar factura de las HR elegidas</button></div>`
-    : '<p class="vacio">No hay HR pendientes de facturación. 👍</p>'}
+    : `<p class="vacio">${pend.length ? 'Ninguna HR pendiente coincide con la búsqueda.' : 'No hay HR pendientes de facturación. 👍'}</p>`}
   </section>
   <section class="tarjeta">
-    <h2>${ICO.okc} Facturas cargadas <span class="cuenta">${facts.length}</span></h2>
+    <h2>${ICO.okc} Facturas cargadas <span class="cuenta">${busca ? `${facts.length} de ${todasFacts.length}` : facts.length}</span></h2>
     ${facts.length ? `<div class="tabla"><table><thead><tr><th>Fecha</th><th>N° factura</th><th>Transporte</th><th>HR</th><th>Valor HR</th><th>Neto</th><th>IVA</th><th>Total</th><th>Diferencia (neto − HR)</th><th>Cargó</th><th></th></tr></thead><tbody>
       ${facts.map(f => { const v = valorHRs(f); return `<tr>
         <td data-t="Fecha">${fechaAr(f.fecha)}</td><td data-t="N° factura"><b>${h(f.numero)}</b>${f.obs ? `<small class="det">${h(f.obs)}</small>` : ''}</td>
@@ -1139,12 +1188,13 @@ function pantallaFacturacion() {
         <td data-t="Cargó">${h(f.usuario?.nombre)}</td>
         <td class="acciones"><span class="mini-acc"><button class="boton mini editar editar-fac" data-id="${h(f.id)}">${ICO.lapiz} Editar</button>
           ${esAdmin() || f.usuario?.uid === S.yo.uid ? `<button class="boton mini peligro borrar-fac" data-id="${h(f.id)}">${ICO.tacho} Borrar</button>` : ''}</span></td></tr>`; }).join('')}
-    </tbody></table></div>` : '<p class="vacio">Todavía no se cargó ninguna factura.</p>'}
+    </tbody></table></div>` : `<p class="vacio">${todasFacts.length ? 'Ninguna factura coincide con la búsqueda.' : 'Todavía no se cargó ninguna factura.'}</p>`}
   </section>`;
 
   $('#fFiltroFac').onchange = e => { S.filtroFac.transporte = e.target.value; pantallaFacturacion(); };
   const elegidas = () => [...document.querySelectorAll('.selHR:checked')].map(c => pend.find(r => r.id === c.value)).filter(Boolean);
   const actualizar = () => {
+    document.querySelectorAll('.selHR').forEach(c => S.selHR[c.checked ? 'add' : 'delete'](c.value));
     const l = elegidas(), b = $('#cargarFac'); if (!b) return;
     b.disabled = !l.length;
     b.innerHTML = ICO.recibo + (l.length ? ` Cargar factura de ${l.length} HR (${plata(l.reduce((s, r) => s + (r.valor || 0), 0))})` : ' Cargar factura de las HR elegidas');
@@ -1152,6 +1202,7 @@ function pantallaFacturacion() {
   document.querySelectorAll('.selHR').forEach(c => (c.onchange = actualizar));
   const todas = $('#todasHR');
   if (todas) todas.onchange = () => { document.querySelectorAll('.selHR').forEach(c => (c.checked = todas.checked)); actualizar(); };
+  actualizar();
   if ($('#cargarFac')) $('#cargarFac').onclick = () => {
     const l = elegidas();
     const distintos = new Set(l.map(r => r.fletero));
@@ -1245,7 +1296,8 @@ function pantallaResumen() {
   }
   const ms = Object.keys(meses).sort().slice(-6);
   const mes = m => ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'][+m.slice(5) - 1] + ' ' + m.slice(2, 4);
-  const filas = Object.entries(porFl).sort((a, b) => b[1].total - a[1].total);
+  const q = norm(S.busca.resumen.q);
+  const filas = Object.entries(porFl).filter(([k]) => !q || norm(fletero(k) || 'Sin transporte').includes(q)).sort((a, b) => b[1].total - a[1].total);
   $('#app').innerHTML = `
   <section class="tarjeta">
     <h2>${ICO.grafico} Viajes por transporte</h2>
@@ -1254,8 +1306,8 @@ function pantallaResumen() {
       <th class="num">Total</th><th class="num">✅ en 24 hs</th><th class="num">🟠 con demora</th><th class="num">⚠️❌ sin recep.</th></tr></thead><tbody>
       ${filas.map(([k, v]) => `<tr><td><b>${h(fletero(k) || 'Sin transporte')}</b></td>${ms.map(m => `<td class="num">${v.meses[m] || ''}</td>`).join('')}
         <td class="num"><b>${v.total}</b></td><td class="num">${v.visado || ''}</td><td class="num">${v.demora || ''}</td><td class="num">${v.falta ? `<span class="alerta">${v.falta}</span>` : ''}</td></tr>`).join('')}
-      <tr class="total"><td>Total</td>${ms.map(m => `<td class="num">${meses[m]}</td>`).join('')}<td class="num">${filas.reduce((s, [, v]) => s + v.total, 0)}</td><td></td><td></td><td></td></tr>
-    </tbody></table></div>` : '<p class="vacio">Todavía no hay viajes.</p>'}
+      <tr class="total"><td>Total</td>${ms.map(m => `<td class="num">${filas.reduce((s, [, v]) => s + (v.meses[m] || 0), 0)}</td>`).join('')}<td class="num">${filas.reduce((s, [, v]) => s + v.total, 0)}</td><td></td><td></td><td></td></tr>
+    </tbody></table></div>` : `<p class="vacio">${q ? 'Ningún transporte coincide con la búsqueda.' : 'Todavía no hay viajes.'}</p>`}
   </section>`;
 }
 
@@ -1303,6 +1355,7 @@ ${uso(x)}${ocultoTd(x)}</tr>`).join('') || '<tr><td colspan="4" class="vacio">Va
     </form>
   </details>`;
   usuariosLista();
+  filtrarCatalogos();
 
   document.querySelectorAll('table.editable [data-c]').forEach(inp => (inp.onchange = async () => {
     const col = inp.closest('table').dataset.col, tr = inp.closest('tr');
@@ -1330,6 +1383,21 @@ ${uso(x)}${ocultoTd(x)}</tr>`).join('') || '<tr><td colspan="4" class="vacio">Va
   };
 }
 
+// Buscador en Catálogos: esconde las filas que no coinciden y abre las secciones que tienen alguna.
+function filtrarCatalogos() {
+  const q = norm(S.busca.catalogos.q);
+  document.querySelectorAll('#app details').forEach(d => {
+    let hay = false;
+    d.querySelectorAll('tr[data-id], tr[data-uid]').forEach(tr => {
+      const sel = tr.querySelector('select');               // de un select cuenta solo la opción elegida
+      const txt = [sel ? sel.selectedOptions[0]?.textContent : tr.textContent,
+        ...[...tr.querySelectorAll('input:not([type=checkbox])')].map(i => i.value)];
+      tr.hidden = !!q && !norm(txt.join(' ')).includes(q); hay ||= !tr.hidden;
+    });
+    if (q) d.open = hay;
+  });
+}
+
 // Usuarios: el administrador cambia nombre, rol y si está activo (se guarda solo).
 // A sí mismo no se puede quitar el rol ni desactivar, para no quedarse afuera.
 const ROLES = { encargado: 'Encargado', facturacion: 'Facturación', admin: 'Administrador', robot: 'Robot (Excel diario)' };
@@ -1350,6 +1418,7 @@ function usuariosLista() {
   </tbody></table></div>
   <p class="info">Si alguien se olvida la contraseña, tócale <b>🔑 Nueva contraseña</b>, escribe una y pásasela: sigue entrando con el mismo usuario.
     Cada uno también puede cambiar la suya desde ☰ → 🔑 Cambiar mi contraseña. Desactivar = no puede entrar más (sus viajes quedan).</p>`;
+  filtrarCatalogos();
   box.querySelectorAll('.nueva-clave').forEach(b => (b.onclick = () => darNuevaClave(S.usuarios.find(u => u.uid === b.closest('tr').dataset.uid))));
   box.querySelectorAll('[data-u]').forEach(inp => (inp.onchange = async () => {
     const uid = inp.closest('tr').dataset.uid, c = inp.dataset.u;
