@@ -653,12 +653,12 @@ function pantallaDetalle() {
         <div><dt>Recorrido</dt><dd>${h(lugares(primero.origenes))} → ${tr.map(t => h(lugares(t.destinos))).join(' → ')}</dd></div>
         <div><dt>Tramos</dt><dd>${tr.length}</dd></div>
         <div><dt>Recibido en ADA</dt><dd>${v.recepcion?.fecha ? `${fechaAr(v.recepcion.fecha)}${v.recepcion.hr ? ' · HR ' + h(v.recepcion.hr) : ''}` : (v.cerrado ? 'Sí (por la planilla de HR)' : 'Todavía no')}</dd></div>
+        ${puedeFacturar() ? `<div><dt>Facturación</dt><dd>${estadoFactura(tr.flatMap(t => S.cruce.porCarga[claveTramo(v, t)]?.recepciones || []), fx)}</dd></div>` : ''}
       </dl>
       <h3>Tramos</h3>
       <div class="tabla"><table><thead><tr><th>#</th><th>Fecha</th><th>Origen</th><th>Destino</th><th>Embarque</th><th>Observación</th><th>Estado</th>${puedeFacturar() ? '<th>Factura</th>' : ''}<th></th></tr></thead><tbody>
         ${tr.map((t, i) => {
           const k = claveTramo(v, t), recs = S.cruce.porCarga[k]?.recepciones || [];
-          const facts = [...new Set(recs.map(r => fx[r.id]).filter(Boolean))];
           return `<tr>
           <td data-t="Tramo">${i + 1}${i ? ' <small>sigue viaje</small>' : ''}</td>
           <td data-t="Fecha">${fechaAr(t.fecha)}</td>
@@ -667,7 +667,7 @@ function pantallaDetalle() {
           <td data-t="Embarque">${botonEmbarque(v, t)}</td>
           <td data-t="Observación" class="acl">${h(t.aclaracion || '')}</td>
           <td data-t="Estado"><div>${celdaEstado(k, true)}</div></td>
-          ${puedeFacturar() ? `<td data-t="Factura">${facts.map(f => `<b>${h(f.numero)}</b> <small>${fechaAr(f.fecha)} · neto ${plata(f.neto)}</small>`).join('<br>') || (recs.some(r => r.id) ? '<span class="nota">Pendiente</span>' : '')}</td>` : ''}
+          ${puedeFacturar() ? `<td data-t="Factura"><div>${estadoFactura(recs, fx, true)}</div></td>` : ''}
           <td class="acciones">${puedeEntregar(v, t) && !esRobot() ? botonEntregar(v, t) : ''}</td></tr>`;
         }).join('')}</tbody></table></div>
       <div class="vc-acciones det-acciones">
@@ -964,7 +964,7 @@ function celdaEstado(id, sinQuien) {
 }
 
 function pantallaViajes() {
-  const F = S.filtro, lista = filtrar();
+  const F = S.filtro, lista = filtrar(), fx = puedeFacturar() ? facturaPorHR() : null;
   const cuenta = {};
   tramosPlanos(S.viajes).filter(x => (!F.desde || x.fecha >= F.desde) && (!F.hasta || x.fecha <= F.hasta))
     .forEach(x => { const e = S.cruce.porCarga[x.id]?.estado; cuenta[e] = (cuenta[e] || 0) + 1; });
@@ -985,7 +985,7 @@ function pantallaViajes() {
         .map(([k, e]) => `<button class="chip ${F.estado === k ? 'si' : ''}" data-e="${k}">${e.ico} ${e.txt} <b>${cuenta[k]}</b></button>`).join('')}
     </div>
     <p class="info">Un renglón por tramo. Visado = recibido en ADA en ${LIMITE_HS} hs o menos (solo tramos que van a ADA o directo a cliente).</p>
-    ${lista.length ? `<div class="tabla"><table><thead><tr><th>Fecha</th><th>Tipo</th><th>Transporte / chofer</th><th>Origen</th><th>Destino</th><th>Embarque</th><th>Observación</th><th>Visado</th><th>Cargó</th><th></th></tr></thead><tbody>
+    ${lista.length ? `<div class="tabla"><table><thead><tr><th>Fecha</th><th>Tipo</th><th>Transporte / chofer</th><th>Origen</th><th>Destino</th><th>Embarque</th><th>Observación</th><th>Visado</th>${fx ? '<th>Factura</th>' : ''}<th>Cargó</th><th></th></tr></thead><tbody>
       ${lista.map(x => `<tr>
         <td data-t="Fecha">${fechaAr(x.fecha)}</td>
         <td data-t="Tipo"><span class="tag t-${x.viaje.tipo}">${h(TIPOS[x.viaje.tipo]?.corto || '')}</span>${x.viaje.tramos.length > 1 ? ` <small>tramo ${x.n + 1}/${x.viaje.tramos.length}</small>` : ''}</td>
@@ -995,6 +995,7 @@ function pantallaViajes() {
         <td data-t="Embarque">${botonEmbarque(x.viaje, x.tramo, x.embarque)}</td>
         <td data-t="Observación" class="acl">${h(x.tramo.aclaracion)}</td>
         <td data-t="Visado">${celdaEstado(x.id)}</td>
+        ${fx ? `<td data-t="Factura"><div>${estadoFactura(S.cruce.porCarga[x.id]?.recepciones || [], fx, true)}</div></td>` : ''}
         <td data-t="Cargó">${h(x.viaje.usuario?.nombre)}</td>
         <td class="acciones">${esRobot() ? '' : (puedeEntregar(x.viaje, x.tramo) ? botonEntregar(x.viaje, x.tramo) + '<br>' : '') + `<span class="mini-acc"><a class="boton mini" href="#detalle?id=${encodeURIComponent(x.viaje.id)}" title="Ver el viaje">${ICO.ojo} Ver</a><a class="boton mini editar" href="#viaje?id=${encodeURIComponent(x.viaje.id)}" title="Editar el viaje">${ICO.lapiz} Editar</a></span>`}</td>
       </tr>`).join('')}</tbody></table></div>` : '<p class="vacio">No hay viajes con esos filtros.</p>'}
@@ -1123,6 +1124,16 @@ function facturaPorHR() {
   const m = {};
   for (const f of S.facturas || []) for (const id of f.hrs || []) m[id] = f;
   return m;
+}
+// ¿Está facturado? Según las HR recibidas de un tramo o de todo el viaje (las cerradas a mano, sin planilla, no tienen id).
+function estadoFactura(recs, fx, conDatos) {
+  const hrs = [...new Set(recs.map(r => r.id).filter(Boolean))], con = hrs.filter(i => fx[i]);
+  if (!hrs.length) return '<span class="nota">Sin HR en la planilla</span>';
+  if (!con.length) return `<span class="estado e-demora">${ICO.reloj} Sin facturar</span>`;
+  const facts = [...new Set(con.map(i => fx[i]))];
+  return (con.length === hrs.length ? `<span class="estado e-visado">${ICO.okc} Facturado</span>`
+    : `<span class="estado e-demora">${ICO.reloj} Facturado ${con.length} de ${hrs.length} HR</span>`) +
+    (conDatos ? facts.map(f => `<small class="det"><b>${h(f.numero)}</b> · ${fechaAr(f.fecha)} · neto ${plata(f.neto)}</small>`).join('') : '');
 }
 // Valor de las HR de una factura: el de la planilla si está cargada; si no, el que se guardó al facturar.
 function valorHRs(f) {
