@@ -178,11 +178,14 @@ Private Function TieneNumero(ByVal emb As String, ByVal n As String) As Boolean
 End Function
 
 ' Los comprobantes desde Desde() que cumplen la condicion, como lista de Dictionary.
-Private Function Comprobantes(ByVal con As String, ByVal donde As String) As Collection
+' colBultos y colKilos: columnas de COMPROB de donde salen ("" = no hacen falta).
+Private Function Comprobantes(ByVal con As String, ByVal donde As String, Optional ByVal colBultos As String = "", _
+                              Optional ByVal colKilos As String = "") As Collection
     Dim cn As Object, rs As Object, sql As String, res As New Collection, f As Object
     sql = "SELECT CBT_NROCBT, CBT_FECCBT, CBT_FECREC, CBT_NROCLI, LTRIM(RTRIM(ISNULL(CBT_NOMRTE,''))) AS rte, " & _
           "LTRIM(RTRIM(ISNULL(CBT_NOMDES,''))) AS des, LTRIM(RTRIM(ISNULL(CBT_LOCDES,''))) AS loc, ISNULL(CBT_FLETE,0) AS flete, " & _
-          "LTRIM(RTRIM(ISNULL(CBT_DESCR2,''))) AS emb, LTRIM(RTRIM(ISNULL(CBT_ADIC1,''))) AS tte " & _
+          "LTRIM(RTRIM(ISNULL(CBT_DESCR2,''))) AS emb, LTRIM(RTRIM(ISNULL(CBT_ADIC1,''))) AS tte, " & _
+          "CBT_LETCBT, CBT_CENEMI" & IIf(Len(colBultos) > 0, ", [" & colBultos & "] AS bultos", "") & IIf(Len(colKilos) > 0, ", [" & colKilos & "] AS kilos", "") & " " & _
           "FROM COMPROB WHERE " & donde & " " & _
           "AND CBT_FECCBT >= '" & Format$(Desde(), "yyyymmdd") & "' ORDER BY CBT_FECCBT, CBT_NROCBT"
     Set cn = CreateObject("ADODB.Connection")
@@ -202,12 +205,151 @@ Private Function Comprobantes(ByVal con As String, ByVal donde As String) As Col
         f("flete") = CDbl(rs.Fields("flete").Value)
         f("emb") = CStr(rs.Fields("emb").Value)
         f("tte") = CStr(rs.Fields("tte").Value)
+        f("remito") = Trim$(rs.Fields("CBT_LETCBT").Value & "") & " " & Val(rs.Fields("CBT_CENEMI").Value & "") & "-" & Val(f("nro"))
+        f("bultos") = Empty: f("kilos") = Empty
+        If Len(colBultos) > 0 Then If Not IsNull(rs.Fields("bultos").Value) Then f("bultos") = CDbl(rs.Fields("bultos").Value)
+        If Len(colKilos) > 0 Then If Not IsNull(rs.Fields("kilos").Value) Then f("kilos") = CDbl(rs.Fields("kilos").Value)
         res.Add f
         rs.MoveNext
     Loop
     rs.Close
     cn.Close
     Set Comprobantes = res
+End Function
+
+' ------------------------------------------------------------------ remitos para la pestana Detalle costclie
+' La usa CargasDiarias.bas: para cada HR manual (nums, carga, fletero, origen, destino, valor) devuelve sus remitos del sistema
+' (remito, des, loc, bultos, kilos, flete), en el mismo orden; una lista vacia si no se encontraron.
+' detalle: la hoja Detalle costclie de la planilla, para saber de que columnas salen los bultos y los kilos.
+Public Function RemitosDeManuales(ByVal manuales As Collection, ByVal detalle As Variant) As Collection
+    Dim res As New Collection, m As Variant, con As String, colB As String, colK As String, filas As Collection, sinDatos As String, r As Collection
+    On Error GoTo FalloR
+    If manuales.Count > 0 Then
+        LeerConf
+        con = ConexionHR(conf("carpetaHR") & "\planilla_hr_recibidas.vbs")
+        If Len(con) = 0 Then Err.Raise vbObjectError + 11, , "no encontre la linea CONEXION en planilla_hr_recibidas.vbs"
+        BuscarColumnas con, detalle, colB, colK
+        Set filas = Comprobantes(con, "((Cbt_TIPPED = 'RSV' AND CBT_NROCLI IN (" & conf("rsvClientes") & ")) OR " & _
+            "(CBT_NROCLI = 0 AND ISNULL(Cbt_TIPPED,'') <> 'INT' AND LTRIM(RTRIM(ISNULL(CBT_DESCR2,''))) <> ''))", colB, colK)
+        For Each m In manuales
+            Set r = RemitosDe(m, filas)
+            If r.Count = 0 Then sinDatos = sinDatos & IIf(Len(sinDatos) > 0, ", ", "") & m("embarque")
+            res.Add r
+        Next
+        If Len(sinDatos) > 0 Then Anotar "Aviso: Detalle costclie, HR manuales sin remito en el sistema: " & sinDatos & "."
+    End If
+    Set RemitosDeManuales = res
+    Exit Function
+FalloR:
+    Anotar "Aviso: Detalle costclie, no se pudieron buscar los remitos de las HR manuales (" & Err.Description & ")."
+    Do While res.Count < manuales.Count: res.Add New Collection: Loop
+    Set RemitosDeManuales = res
+End Function
+
+' Por N (embarque o comprobante) y cliente. Si no hay (el N se escribio a mano y no esta en el sistema): mismo cliente, mismo
+' valor (+-1 peso), destino parecido y fecha a 10 dias o menos, solo si hay uno solo.
+Private Function RemitosDe(ByVal m As Object, ByVal filas As Collection) As Collection
+    Dim res As New Collection, f As Variant, nn As Variant, ok As Boolean
+    For Each f In filas
+        ok = False
+        For Each nn In m("_nums")
+            If TieneNumero(Embarque(f("emb"), f("nro")), CStr(nn)) Or Clave(f("nro")) = Clave(CStr(nn)) Then ok = True
+        Next
+        If ok Then If Cerca(m("carga"), f("carga"), 30) And MismoCliente(m, f) Then res.Add f
+    Next
+    If res.Count = 0 And Not IsNull(m("valor")) Then
+        For Each f In filas
+            If f("cli") <> 0 And f("flete") > 0 And Abs(f("flete") - m("valor")) <= 1 Then
+                If Cerca(m("carga"), f("carga"), 10) And MismoCliente(m, f) Then
+                    If MismaPalabra(m("destino"), Destino(f("des"), f("loc"))) Then res.Add f
+                End If
+            End If
+        Next
+        If res.Count > 1 Then Set res = New Collection
+    End If
+    Set RemitosDe = res
+End Function
+
+' Cliente 0: el remitente es CONTADO; se compara el destinatario con el recorrido y, si estan los dos, el transporte.
+Private Function MismoCliente(ByVal m As Object, ByVal f As Object) As Boolean
+    If f("cli") <> 0 Then
+        MismoCliente = MismaPalabra(m("origen"), Origen(f("rte"), f("cli")))
+    ElseIf Len(f("tte")) = 0 Or Len(m("fletero")) = 0 Or UCase$(m("fletero")) = "SIN TRANSPORTE" Or MismaPalabra(m("fletero"), f("tte")) Then
+        MismoCliente = MismaPalabra(m("origen") & " " & m("destino"), f("des") & " " & f("loc"))
+    End If
+End Function
+
+Private Function Cerca(ByVal a As Variant, ByVal b As Variant, ByVal dias As Long) As Boolean
+    If IsDate(a) And IsDate(b) Then Cerca = Abs(DateValue(a) - DateValue(b)) <= dias
+End Function
+
+' En que columnas de COMPROB estan los bultos y los kilos: las que dan lo mismo que la hoja Detalle costclie en remitos que ya
+' estan ahi. Queda anotado en el log.
+Private Sub BuscarColumnas(ByVal con As String, ByVal detalle As Variant, ByRef colB As String, ByRef colK As String)
+    Dim muestras As Object, i As Long, c As Long, cR As Long, cB As Long, cK As Long, p() As String, lista As String
+    Dim cn As Object, rs As Object, fd As Object, k As String, s As Object, aB As Object, aK As Object, n As Long, parecidas As String
+    Set muestras = CreateObject("Scripting.Dictionary"): Set aB = CreateObject("Scripting.Dictionary"): Set aK = CreateObject("Scripting.Dictionary")
+    For c = 1 To UBound(detalle, 2)
+        Select Case UCase$(Trim$(detalle(1, c) & ""))
+            Case "REMITO": cR = c
+            Case "BULTOS": cB = c
+            Case "KILOS": cK = c
+        End Select
+    Next
+    If cR = 0 Or cB = 0 Or cK = 0 Then Exit Sub
+    For i = UBound(detalle, 1) To 2 Step -1          ' remitos "V 61-7978" con bultos y kilos distintos
+        p = Split(Replace(Trim$(detalle(i, cR) & ""), "-", " "), " ")
+        If UBound(p) = 2 And muestras.Count < 8 Then
+            If IsNumeric(p(1)) And IsNumeric(p(2)) And Val(detalle(i, cB) & "") > 1 And Val(detalle(i, cK) & "") > 1 And Len(p(2)) <= 8 Then
+                k = UCase$(p(0)) & "|" & Val(p(1)) & "|" & Val(p(2))
+                If Not muestras.Exists(k) Then
+                    Set s = CreateObject("Scripting.Dictionary")
+                    s("b") = CDbl(detalle(i, cB)): s("k") = CDbl(detalle(i, cK))
+                    muestras.Add k, s
+                    lista = lista & IIf(Len(lista) > 0, ",", "") & "'" & Right$("00000000" & Val(p(2)), 8) & "'"
+                End If
+            End If
+        End If
+    Next
+    If muestras.Count > 0 Then
+        Set cn = CreateObject("ADODB.Connection")
+        cn.ConnectionTimeout = 30: cn.CommandTimeout = 180
+        cn.Open con
+        Set rs = cn.Execute("SELECT * FROM COMPROB WHERE CBT_NROCBT IN (" & lista & ") AND CBT_FECCBT >= '" & Format$(Date - 120, "yyyymmdd") & "'")
+        For Each fd In rs.Fields
+            If UCase$(fd.Name) Like "*BUL*" Or UCase$(fd.Name) Like "*KIL*" Or UCase$(fd.Name) Like "*KG*" Then parecidas = parecidas & " " & fd.Name
+        Next
+        Do While Not rs.EOF
+            k = UCase$(Trim$(rs.Fields("CBT_LETCBT").Value & "")) & "|" & Val(rs.Fields("CBT_CENEMI").Value & "") & "|" & Val(rs.Fields("CBT_NROCBT").Value & "")
+            If muestras.Exists(k) Then
+                n = n + 1
+                For Each fd In rs.Fields
+                    If VarType(fd.Value) <> vbString And VarType(fd.Value) <> vbDate And IsNumeric(fd.Value) Then
+                        If Abs(CDbl(fd.Value) - muestras(k)("b")) < 0.01 Then aB(fd.Name) = aB(fd.Name) + 1
+                        If Abs(CDbl(fd.Value) - muestras(k)("k")) < 0.01 Then aK(fd.Name) = aK(fd.Name) + 1
+                    End If
+                Next
+            End If
+            rs.MoveNext
+        Loop
+        rs.Close
+        cn.Close
+    End If
+    colB = MasVeces(aB, n): colK = MasVeces(aK, n)
+    If Len(colB) = 0 Or Len(colK) = 0 Then
+        Anotar "Aviso: Detalle costclie, no pude ubicar la columna de " & IIf(Len(colB) = 0, "bultos ", "") & IIf(Len(colK) = 0, "kilos ", "") & _
+               "en COMPROB (" & n & " remitos comparados; columnas parecidas:" & parecidas & ")."
+    Else
+        Anotar "Detalle costclie: bultos de " & colB & ", kilos de " & colK & " (" & n & " remitos comparados)."
+    End If
+End Sub
+
+' La columna que mas veces coincidio, si fue en 2 remitos o mas y en mas de la mitad.
+Private Function MasVeces(ByVal d As Object, ByVal n As Long) As String
+    Dim k As Variant, m As Long
+    For Each k In d.Keys
+        If d(k) >= 2 And d(k) * 2 > n And d(k) > m Then m = d(k): MasVeces = k
+    Next
 End Function
 
 ' Suma un comprobante a su embarque k (un embarque puede tener varios remitos).

@@ -395,6 +395,7 @@ Private Function LeerHRManuales() As Collection
             d("embarque") = emb
             Set d("_nums") = NumerosEmbarque(emb)
             d("recep") = AFecha(datos(i, 2))
+            d("carga") = datos(i, 1)
             d("fecha") = d("recep")
             If Len(d("fecha")) = 0 Then d("fecha") = AFecha(datos(i, 1))
             d("fletero") = Trim$(CStr(datos(i, 4) & ""))
@@ -1200,12 +1201,13 @@ Private Function MesDePlanilla(ByVal archivo As String) As String
 End Function
 
 ' Pestana "Detalle costclie": el detalle de remitos de la planilla + el viaje de la app de su HM. Al final van las HR
-' manuales del mes que no estan en ese detalle (una fila por HR, con "HR manual" en la columna del N de HR).
+' manuales del mes que no estan en ese detalle (una fila por remito, con "HR manual" en la columna del N de HR).
 Private Sub HojaDetalle(ByVal wb As Workbook, ByVal datos As Variant, ByVal nomHoja As String, ByVal recs As Collection, _
                         ByVal ctx As Object, ByVal porCarga As Object, ByVal tramos As Collection, ByVal mes As String)
     Dim ws As Worksheet, salida() As Variant, f As Variant, c As Long, i As Long, nF As Long, nC As Long, cHM As Long, cFe As Long
     Dim numA As Object, r As Variant, nn As Variant, hm As Collection, idR As String, filas As Collection
     Dim enDetalle As Object, agregar As New Collection, m As Variant, esta As Boolean, x As Object, cNro As Long, cFl As Long, cCl As Long, cDe As Long, cVa As Long
+    Dim cRe As Long, cLo As Long, cBu As Long, cKi As Long, remitos As Collection, j As Long, n As Long, nR As Long, i0 As Long, suma As Double, q As Object
     Set numA = NuevoDict()                  ' numero de embarque / HM -> recepcion
     For Each r In recs
         For Each nn In NumerosEmbarque(r("embarque"))
@@ -1235,7 +1237,13 @@ Private Sub HojaDetalle(ByVal wb As Workbook, ByVal datos As Variant, ByVal nomH
     End If
     cNro = Columna(datos, Array("N HR")): cFl = Columna(datos, Array("FLETERO", "TRANSPORTE")): cCl = Columna(datos, Array("CLIENTE"))
     cDe = Columna(datos, Array("DESTINATARIO")): cVa = Columna(datos, Array("VALOR"))
-    ReDim salida(1 To filas.Count + agregar.Count + 1, 1 To nC + 3)
+    cRe = Columna(datos, Array("REMITO")): cLo = Columna(datos, Array("LOCALIDAD")): cBu = Columna(datos, Array("BULTOS")): cKi = Columna(datos, Array("KILOS"))
+    ' los remitos de esas HR en el sistema (HRManuales.bas): una fila por remito, como el resto del detalle
+    Set remitos = RemitosDeManuales(agregar, datos)
+    For j = 1 To remitos.Count
+        If remitos(j).Count > 1 Then n = n + remitos(j).Count Else n = n + 1
+    Next
+    ReDim salida(1 To filas.Count + n + 1, 1 To nC + 3)
     For c = 1 To nC: salida(1, c) = datos(1, c): Next
     salida(1, nC + 1) = "TRANSPORTE (APP)": salida(1, nC + 2) = "TRAMO (APP)": salida(1, nC + 3) = "ESTADO (APP)"
     i = 1
@@ -1250,8 +1258,9 @@ Private Sub HojaDetalle(ByVal wb As Workbook, ByVal datos As Variant, ByVal nomH
             End If
         End If
     Next
+    j = 0
     For Each m In agregar
-        i = i + 1
+        j = j + 1: i = i + 1: i0 = i
         If cNro > 0 Then salida(i, cNro) = "HR manual"
         If cFe > 0 Then salida(i, cFe) = AFechaExcel(m("recep"))
         If cFl > 0 Then salida(i, cFl) = m("fletero")
@@ -1275,6 +1284,29 @@ Private Sub HojaDetalle(ByVal wb As Workbook, ByVal datos As Variant, ByVal nomH
         If Len(CStr(salida(i, nC + 1) & "")) = 0 Then DatosViaje salida, i, nC + 1, idR, m("fecha"), ctx, porCarga, False
         If cFl > 0 And Len(CStr(salida(i, nC + 2) & "")) > 0 Then
             If UCase$(m("fletero")) = "SIN TRANSPORTE" Or Len(m("fletero")) = 0 Then salida(i, cFl) = salida(i, nC + 1)
+        End If
+        suma = 0
+        For nR = 1 To remitos(j).Count
+            suma = suma + remitos(j)(nR)("flete")
+        Next
+        For nR = 1 To remitos(j).Count
+            Set q = remitos(j)(nR)
+            If nR > 1 Then
+                i = i + 1
+                For c = 1 To nC + 3: salida(i, c) = salida(i0, c): Next
+                If cVa > 0 Then salida(i, cVa) = Empty
+            End If
+            If cRe > 0 Then salida(i, cRe) = q("remito")
+            If cDe > 0 And Len(q("des")) > 0 Then salida(i, cDe) = q("des")
+            If cLo > 0 Then salida(i, cLo) = q("loc")
+            If cBu > 0 Then salida(i, cBu) = q("bultos")
+            If cKi > 0 Then salida(i, cKi) = q("kilos")
+        Next
+        ' varios remitos: el valor de cada uno si suman el de la HR; si no, queda el total en el primero
+        If cVa > 0 And remitos(j).Count > 1 And Not IsNull(m("valor")) Then
+            If Abs(suma - m("valor")) <= 1 Then
+                For nR = 1 To remitos(j).Count: salida(i0 + nR - 1, cVa) = remitos(j)(nR)("flete"): Next
+            End If
         End If
     Next
     Set ws = wb.Worksheets.Add(After:=wb.Worksheets("HR recibidas"))

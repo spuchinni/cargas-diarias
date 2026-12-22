@@ -27,7 +27,8 @@ frena ningún programa nuevo.
      Los viajes entregados sin HR en la planilla van al final, con el valor "Pendiente".
      El Resumen suma "HR pendientes de facturación" y su valor (igual que la pantalla Facturación de la app).
    - **Detalle costclie**: el detalle de remitos de la planilla, con transporte, tramo y estado del viaje (por N° HM).
-     Al final van las HR de `HR_manuales.xlsx` del mes que no están en ese detalle ("HR manual" en la primera columna).
+     Al final van las HR de `HR_manuales.xlsx` del mes que no están en ese detalle ("HR manual" en la primera columna), con el remito, la localidad, los bultos y los kilos
+     del sistema (los busca `HRManuales.bas`: hacen falta los dos módulos).
    - **HR sin viaje**.
 
 4. **Manda el mail del reporte** con Outlook de esa PC (si en `config.ini` están `mailPara` y `mailCC`): el resumen
