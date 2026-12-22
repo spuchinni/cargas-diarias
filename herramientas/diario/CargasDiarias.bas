@@ -95,6 +95,42 @@ Fallo:
     If Not silencioso Then MsgBox "No se pudo generar el Excel:" & vbCrLf & msg, vbExclamation, "Gestion de Cargas"
 End Sub
 
+' La usa HRManuales.bas (cliente 0): los tramos entregados en la app que no estan en la planilla de HR, con los datos para
+' buscar su comprobante en el sistema: nums (N de embarque), fecha, entrega, transportes (nombre, alias y chofer), origen, destino.
+Public Function ViajesParaBuscar() As Collection
+    Dim res As New Collection, token As String, fleteros As Collection, lugaresCol As Collection, choferes As Collection
+    Dim viajes As Collection, recs As Collection, cruce As Object, s As Variant, x As Object, d As Object, f As Variant
+    Dim nomL As Object, nomC As Object, trans As Collection
+    LeerConfig
+    token = Entrar(cfg("usuario"), cfg("clave"))
+    Set fleteros = Consultar(token, "fleteros", "")
+    Set lugaresCol = Consultar(token, "lugares", "")
+    Set choferes = Consultar(token, "choferes", "")
+    Set viajes = UnirPorId(Consultar(token, "viajes", Filtro("ultima", "GREATER_THAN_OR_EQUAL", FsTexto(cfg("desdeHR")))), _
+                           Consultar(token, "viajes", Filtro("cerrado", "EQUAL", "{""booleanValue"":false}")))
+    Set recs = Consultar(token, "recepciones", Filtro("fecha", "GREATER_THAN_OR_EQUAL", FsTexto(SumarDias(cfg("desdeHR"), -5))))
+    Set hrManuales = New Collection
+    Set nomL = Nombres(TodosLugares(lugaresCol)): Set nomC = Nombres(choferes)
+    Set cruce = CalcularCruce(viajes, recs, fleteros, lugaresCol, Format$(Date, "yyyy-mm-dd"))
+    For Each s In ViajesSinHR(cruce, TramosPlanos(viajes))
+        Set x = s("x")
+        If NumerosEmbarque(x("embarque")).Count > 0 Then
+            Set trans = New Collection
+            For Each f In fleteros
+                If f("id") = x("fletero") Then Set trans = NombresDe(f)
+            Next
+            If Len(Nombre(nomC, Txt(x("viaje"), "chofer"))) > 0 Then trans.Add Nombre(nomC, Txt(x("viaje"), "chofer"))
+            Set d = NuevoDict()
+            Set d("nums") = NumerosEmbarque(x("embarque"))
+            Set d("transportes") = trans
+            d("fecha") = FechaDe(x("fecha")): d("entrega") = FechaDe(s("fecha"))
+            d("origen") = Unir(nomL, Lista(x("tramo"), "origenes")): d("destino") = Unir(nomL, Lista(x("tramo"), "destinos"))
+            res.Add d
+        End If
+    Next
+    Set ViajesParaBuscar = res
+End Function
+
 Private Sub Terminar()
     Application.ScreenUpdating = True
     Application.DisplayAlerts = True

@@ -5,6 +5,8 @@ Attribute VB_Name = "HRManuales"
 '  Los que entran por interface (tipo "INT") ya salen en la planilla de HR del sistema.
 '
 '  - Solo LEE la base del sistema (SELECT) con la conexion de planilla_hr_recibidas.vbs.
+'  - Del cliente 0 (los que no son cuenta corriente) trae solo los que coinciden con un viaje entregado de la app sin HR:
+'    N de embarque, transporte (Adicional 1), cliente y destinatario.
 '  - Agrega a HR_manuales.xlsx los embarques que falten (uno por embarque) y, en los que ya estan,
 '    solo completa celdas vacias: fecha de recepcion, transporte ("SIN TRANSPORTE") y valor.
 '    Nunca borra ni cambia lo que se cargo a mano.
@@ -16,6 +18,7 @@ Option Explicit
 
 Private Const CARPETA_DEF As String = "E:\Usuario\Desktop\DAVID"
 Private conf As Object
+Private avisos As String                ' viajes de la app que no se encontraron en el cliente 0 (salen en el cartel)
 
 Public Sub ActualizarHRManuales()
     Dim r As String
@@ -31,6 +34,7 @@ End Sub
 Private Function Actualizar() As String
     Dim carpeta As String, con As String, grupos As Object, res As String
     On Error GoTo Fallo
+    avisos = ""
     LeerConf
     carpeta = conf("carpetaHR")
     con = ConexionHR(carpeta & "\planilla_hr_recibidas.vbs")
@@ -38,7 +42,7 @@ Private Function Actualizar() As String
     Set grupos = EmbarquesRSV(con)
     res = Volcar(carpeta & "\HR_manuales.xlsx", grupos)
     Anotar "HR manuales: " & res
-    Actualizar = res
+    Actualizar = res & avisos
     Exit Function
 Fallo:
     res = "ERROR: " & Err.Description
@@ -53,14 +57,133 @@ Fallo:
 End Function
 
 ' ------------------------------------------------------------------ base del sistema
-' Los comprobantes RSV de los ultimos dias, agrupados por embarque.
+' Los comprobantes RSV de los ultimos dias, agrupados por embarque, mas los del cliente 0 que son de un viaje de la app.
 Private Function EmbarquesRSV(ByVal con As String) As Object
-    Dim cn As Object, rs As Object, sql As String, g As Object, k As String, nro As String, fe As Variant
-    Set EmbarquesRSV = CreateObject("Scripting.Dictionary")
+    Dim res As Object, f As Variant
+    Set res = CreateObject("Scripting.Dictionary")
+    For Each f In Comprobantes(con, "Cbt_TIPPED = 'RSV' AND CBT_NROCLI IN (" & conf("rsvClientes") & ")")
+        Agrupar res, Embarque(f("emb"), f("nro")), f
+    Next
+    AgregarCliente0 con, res
+    Set EmbarquesRSV = res
+End Function
+
+' Cliente 0 = todos los que no son cuenta corriente: traerlos enteros mezclaria cualquier cosa. Solo entra el comprobante que
+' corresponde a un viaje entregado de la app que todavia no tiene HR (ver Corresponde). Si algo falla, sigue sin ellos.
+Private Sub AgregarCliente0(ByVal con As String, ByVal grupos As Object)
+    Dim viajes As Collection
+    On Error GoTo Fallo0
+    Set viajes = Application.Run("'" & ThisWorkbook.Name & "'!ViajesParaBuscar")
+    If viajes.Count = 0 Then Exit Sub
+    ElegirCliente0 viajes, Comprobantes(con, "CBT_NROCLI = 0 AND ISNULL(Cbt_TIPPED,'') <> 'INT' AND LTRIM(RTRIM(ISNULL(CBT_DESCR2,''))) <> ''"), grupos
+    Exit Sub
+Fallo0:
+    Avisar "no se pudieron buscar los del cliente 0 (" & Err.Description & ")."
+End Sub
+
+Private Sub Avisar(ByVal msg As String)
+    Anotar "HR manuales: aviso, " & msg
+    avisos = avisos & vbCrLf & vbCrLf & "Aviso: " & msg
+End Sub
+
+' Los comprobantes del cliente 0 que son de alguno de esos viajes. Si coincide el embarque pero no el resto, queda en el log.
+Private Sub ElegirCliente0(ByVal viajes As Collection, ByVal filas As Collection, ByVal grupos As Object)
+    Dim v As Variant, f As Variant, nn As Variant, falta As String, motivo As String, ok As Boolean, deCero As Object, g As Object
+    Set deCero = CreateObject("Scripting.Dictionary")
+    For Each v In viajes
+        motivo = "": ok = False
+        For Each f In filas
+            For Each nn In v("nums")
+                If TieneNumero(Embarque(f("emb"), f("nro")), CStr(nn)) Then
+                    falta = NoCoincide(v, f)
+                    If Len(falta) > 0 Then
+                        motivo = "comprobante " & f("nro") & ": no coincide " & falta
+                    ElseIf Not grupos.Exists(CStr(nn)) Or deCero.Exists(CStr(nn)) Then
+                        ok = True
+                        deCero(CStr(nn)) = True
+                        Agrupar grupos, CStr(nn), f
+                        Set g = grupos(CStr(nn))
+                        If IsEmpty(g("recep")) Then g("recep") = v("entrega")     ' sin recepcion en el sistema: la entrega de la app
+                    End If
+                    Exit For
+                End If
+            Next
+        Next
+        For Each nn In v("nums")
+            If grupos.Exists(CStr(nn)) Then ok = True
+        Next
+        If Not ok Then
+            If Len(motivo) = 0 Then motivo = "no hay comprobante con ese N en el campo Embarque"
+            Avisar "embarque " & v("nums")(1) & " (cliente 0) no se agrego, " & motivo & "."
+        End If
+    Next
+End Sub
+
+' "" si el comprobante es de ese viaje; si no, que es lo que no coincide: fecha (30 dias), transporte (Adicional 1),
+' cliente (remitente contra el origen) o destinatario (nombre o localidad contra el destino).
+Private Function NoCoincide(ByVal v As Object, ByVal f As Object) As String
+    Dim t As Variant, tte As Boolean
+    For Each t In v("transportes")
+        If MismaPalabra(CStr(t), f("tte")) Then tte = True
+    Next
+    If Not IsDate(f("carga")) Then
+        NoCoincide = "la fecha"
+    ElseIf Abs(DateValue(f("carga")) - v("fecha")) > 30 Then
+        NoCoincide = "la fecha (" & Format$(f("carga"), "dd/mm/yyyy") & ")"
+    ElseIf Not tte Then
+        NoCoincide = "el transporte (Adicional 1: '" & f("tte") & "')"
+    ElseIf Not MismaPalabra(v("origen"), f("rte")) Then
+        NoCoincide = "el cliente ('" & f("rte") & "' contra '" & v("origen") & "')"
+    ElseIf Not MismaPalabra(v("destino"), f("des") & " " & f("loc")) Then
+        NoCoincide = "el destinatario ('" & f("des") & " - " & f("loc") & "' contra '" & v("destino") & "')"
+    End If
+End Function
+
+' Tienen alguna palabra en comun (3 letras o mas, sin contar las genericas)?
+Private Function MismaPalabra(ByVal a As String, ByVal b As String) As Boolean
+    Dim p As Variant
+    Const GENERICAS As String = "|TTE|TRANSPORTE|TRANSPORTES|SRL|DEL|DON|LAS|LOS|SAN|SANTA|EST|CIA|HNOS|"
+    b = " " & Palabras(b) & " "
+    For Each p In Split(Palabras(a), " ")
+        If Len(p) >= 3 And InStr(GENERICAS, "|" & p & "|") = 0 And InStr(b, " " & p & " ") > 0 Then MismaPalabra = True: Exit Function
+    Next
+End Function
+
+' Mayusculas, sin tildes ni puntos ("S.R.L." = "SRL"), y espacios en lugar de otros signos.
+Private Function Palabras(ByVal s As String) As String
+    Dim i As Long, ch As String
+    s = UCase$(Replace(s, ".", ""))
+    For i = 1 To Len(s)
+        ch = Mid$(s, i, 1)
+        Select Case AscW(ch)
+            Case 192 To 197: ch = "A"
+            Case 200 To 203: ch = "E"
+            Case 204 To 207: ch = "I"
+            Case 209: ch = "N"
+            Case 210 To 214: ch = "O"
+            Case 217 To 220: ch = "U"
+            Case 48 To 57, 65 To 90
+            Case Else: ch = " "
+        End Select
+        Palabras = Palabras & ch
+    Next
+End Function
+
+' El N esta entre los numeros del campo embarque ("278/5682" tiene 278 y 5682)?
+Private Function TieneNumero(ByVal emb As String, ByVal n As String) As Boolean
+    Dim p As Variant
+    For Each p In Split(Palabras(emb), " ")
+        If Len(p) > 0 Then If Clave(CStr(p)) = Clave(n) Then TieneNumero = True: Exit Function
+    Next
+End Function
+
+' Los comprobantes desde Desde() que cumplen la condicion, como lista de Dictionary.
+Private Function Comprobantes(ByVal con As String, ByVal donde As String) As Collection
+    Dim cn As Object, rs As Object, sql As String, res As New Collection, f As Object
     sql = "SELECT CBT_NROCBT, CBT_FECCBT, CBT_FECREC, CBT_NROCLI, LTRIM(RTRIM(ISNULL(CBT_NOMRTE,''))) AS rte, " & _
           "LTRIM(RTRIM(ISNULL(CBT_NOMDES,''))) AS des, LTRIM(RTRIM(ISNULL(CBT_LOCDES,''))) AS loc, ISNULL(CBT_FLETE,0) AS flete, " & _
           "LTRIM(RTRIM(ISNULL(CBT_DESCR2,''))) AS emb, LTRIM(RTRIM(ISNULL(CBT_ADIC1,''))) AS tte " & _
-          "FROM COMPROB WHERE Cbt_TIPPED = 'RSV' AND CBT_NROCLI IN (" & conf("rsvClientes") & ") " & _
+          "FROM COMPROB WHERE " & donde & " " & _
           "AND CBT_FECCBT >= '" & Format$(Desde(), "yyyymmdd") & "' ORDER BY CBT_FECCBT, CBT_NROCBT"
     Set cn = CreateObject("ADODB.Connection")
     cn.ConnectionTimeout = 30
@@ -68,44 +191,60 @@ Private Function EmbarquesRSV(ByVal con As String) As Object
     cn.Open con
     Set rs = cn.Execute(sql)
     Do While Not rs.EOF
-        nro = CStr(rs.Fields("CBT_NROCBT").Value)
-        k = Embarque(CStr(rs.Fields("emb").Value), nro)
-        If EmbarquesRSV.Exists(k) Then
-            Set g = EmbarquesRSV(k)
-        Else
-            Set g = CreateObject("Scripting.Dictionary")
-            g("hr") = k: g("nro") = nro: g("carga") = Empty: g("recep") = Empty
-            g("valor") = 0#: g("remitos") = 0: g("tte") = ""
-            g("origen") = Origen(CStr(rs.Fields("rte").Value), CLng(rs.Fields("CBT_NROCLI").Value))
-            g("destino") = Destino(CStr(rs.Fields("des").Value), CStr(rs.Fields("loc").Value))
-            EmbarquesRSV.Add k, g
-        End If
-        g("remitos") = g("remitos") + 1
-        g("valor") = g("valor") + CDbl(rs.Fields("flete").Value)
-        If Len(g("tte")) = 0 Then g("tte") = CStr(rs.Fields("tte").Value)
-        fe = rs.Fields("CBT_FECCBT").Value
-        If IsDate(fe) Then
-            If IsEmpty(g("carga")) Then
-                g("carga") = DateValue(fe)
-            ElseIf DateValue(fe) < g("carga") Then
-                g("carga") = DateValue(fe)
-            End If
-        End If
-        fe = rs.Fields("CBT_FECREC").Value          ' recepcion (vacia = 01/01/1900)
-        If IsDate(fe) Then
-            If Year(fe) >= 2000 Then
-                If IsEmpty(g("recep")) Then
-                    g("recep") = DateValue(fe)
-                ElseIf DateValue(fe) > g("recep") Then
-                    g("recep") = DateValue(fe)
-                End If
-            End If
-        End If
+        Set f = CreateObject("Scripting.Dictionary")
+        f("nro") = CStr(rs.Fields("CBT_NROCBT").Value)
+        f("carga") = rs.Fields("CBT_FECCBT").Value
+        f("recep") = rs.Fields("CBT_FECREC").Value
+        f("cli") = CLng(rs.Fields("CBT_NROCLI").Value)
+        f("rte") = CStr(rs.Fields("rte").Value)
+        f("des") = CStr(rs.Fields("des").Value)
+        f("loc") = CStr(rs.Fields("loc").Value)
+        f("flete") = CDbl(rs.Fields("flete").Value)
+        f("emb") = CStr(rs.Fields("emb").Value)
+        f("tte") = CStr(rs.Fields("tte").Value)
+        res.Add f
         rs.MoveNext
     Loop
     rs.Close
     cn.Close
+    Set Comprobantes = res
 End Function
+
+' Suma un comprobante a su embarque k (un embarque puede tener varios remitos).
+Private Sub Agrupar(ByVal grupos As Object, ByVal k As String, ByVal f As Object)
+    Dim g As Object, fe As Variant
+    If grupos.Exists(k) Then
+        Set g = grupos(k)
+    Else
+        Set g = CreateObject("Scripting.Dictionary")
+        g("hr") = k: g("nro") = f("nro"): g("carga") = Empty: g("recep") = Empty
+        g("valor") = 0#: g("remitos") = 0: g("tte") = ""
+        g("origen") = Origen(f("rte"), f("cli"))
+        g("destino") = Destino(f("des"), f("loc"))
+        grupos.Add k, g
+    End If
+    g("remitos") = g("remitos") + 1
+    g("valor") = g("valor") + f("flete")
+    If Len(g("tte")) = 0 Then g("tte") = f("tte")
+    fe = f("carga")
+    If IsDate(fe) Then
+        If IsEmpty(g("carga")) Then
+            g("carga") = DateValue(fe)
+        ElseIf DateValue(fe) < g("carga") Then
+            g("carga") = DateValue(fe)
+        End If
+    End If
+    fe = f("recep")                             ' recepcion (vacia = 01/01/1900)
+    If IsDate(fe) Then
+        If Year(fe) >= 2000 Then
+            If IsEmpty(g("recep")) Then
+                g("recep") = DateValue(fe)
+            ElseIf DateValue(fe) > g("recep") Then
+                g("recep") = DateValue(fe)
+            End If
+        End If
+    End If
+End Sub
 
 ' Desde cuando se buscan: los ultimos rsvDias dias, pero nunca antes de desdeHR (cuando se empezo a usar la app).
 Private Function Desde() As Date

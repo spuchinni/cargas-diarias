@@ -47,6 +47,9 @@ en la base del sistema (solo lee, con la conexión de `planilla_hr_recibidas.vbs
 - una fila por embarque (el N° de embarque del remito o, si no tiene, el N° de comprobante), con la fecha del comprobante, la
   fecha de recepción, el transporte (o **SIN TRANSPORTE** si en el sistema está vacío), el origen, el destino, el valor
   (el flete del sistema) y la cantidad de remitos;
+- del **cliente 0** (los que no son cuenta corriente) trae solo los comprobantes que corresponden a un viaje entregado de la app
+  que no tiene HR: tienen que coincidir el N° de embarque (campo Embarque), el transporte (Adicional 1: nombre, alias o chofer),
+  el cliente (remitente) y el destinatario o su localidad. Lo que no coincide queda avisado en `excel-diario.log`;
 - lo que ya está en la planilla no se toca: solo completa celdas vacías (fecha de recepción, transporte, valor);
 - corre **lun a vie 21:45 y sáb 15:45** (antes de que se arme la planilla de HR) y deja una línea en `excel-diario.log`.
   A mano: Alt + F8 → **ActualizarHRManuales**.
