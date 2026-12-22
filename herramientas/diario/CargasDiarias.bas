@@ -1162,7 +1162,7 @@ End Function
 
 ' Pestana "Detalle costclie": el detalle de remitos de la planilla + el viaje de la app de su HM. Al final van las HR
 ' manuales del mes que no estan en ese detalle (una fila por HR, con "HR manual" en la columna del N de HR).
-Private Sub HojaDetalle(ByVal wb As Workbook, ByVal datos As Variant, ByVal nombre As String, ByVal recs As Collection, _
+Private Sub HojaDetalle(ByVal wb As Workbook, ByVal datos As Variant, ByVal nomHoja As String, ByVal recs As Collection, _
                         ByVal ctx As Object, ByVal porCarga As Object, ByVal tramos As Collection, ByVal mes As String)
     Dim ws As Worksheet, salida() As Variant, f As Variant, c As Long, i As Long, nF As Long, nC As Long, cHM As Long, cFe As Long
     Dim numA As Object, r As Variant, nn As Variant, hm As Collection, idR As String, filas As Collection
@@ -1239,7 +1239,7 @@ Private Sub HojaDetalle(ByVal wb As Workbook, ByVal datos As Variant, ByVal nomb
         End If
     Next
     Set ws = wb.Worksheets.Add(After:=wb.Worksheets("HR recibidas"))
-    ws.Name = Left$(nombre, 31)
+    ws.Name = Left$(nomHoja, 31)
     HojaComoTabla ws, salida, "DetalleCostclie"
 End Sub
 
