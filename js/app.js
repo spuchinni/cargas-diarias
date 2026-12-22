@@ -190,6 +190,10 @@ function suscribir() {
   ];
   if (esAdmin()) bajas.push(Datos.escucharUsuarios(l => { S.usuarios = l; usuariosLista(); }));
   if (puedeFacturar()) bajas.push(Datos.escuchar('facturas', l => { S.facturas = l; recalcular(); }, err));
+  if (puedeFacturar()) bajas.push(Datos.escuchar('config', l => {
+    const m = l.find(c => c.id === 'facturacion')?.montoADA;
+    if (m !== S.montoADA) { S.montoADA = m; if (ruta() === 'facturacion') recalcular(); }
+  }, () => {}));   // si no se puede leer, queda el monto por defecto
 }
 
 // Normalmente se bajan solo 60 días. Facturación (y buscar en HR) necesita todas las HR desde DESDE_HR,
@@ -1176,25 +1180,45 @@ function estadoFactura(recs, fx, conDatos) {
   const facts = [...new Set(con.map(i => fx[i]))];
   return (con.length === hrs.length ? `<span class="estado e-visado">${ICO.okc} Facturado</span>`
     : `<span class="estado e-demora">${ICO.reloj} Facturado ${con.length} de ${hrs.length} HR</span>`) +
-    (conDatos ? facts.map(f => `<small class="det">${linkFactura(f)} · ${fechaAr(f.fecha)} · neto ${plata(f.neto)}${f.hrs?.length > 1 ? ` (total por ${f.hrs.length} HR)` : ''}</small>`).join('') : '');
+    (conDatos ? facts.map(f => `<small class="det">${linkFactura(f)} · ${fechaAr(f.fecha)} · neto ${plata(netoDe(f, con))}${f.hrs?.length > 1 ? ` (factura de ${f.hrs.length} HR por ${plata(f.neto)})` : ''}</small>`).join('') : '');
 }
-// Valor de las HR de una factura: el de la planilla si está cargada; si no, el que se guardó al facturar.
+// Neto que corresponde a esas HR dentro de una factura.
+const netoDe = (f, ids) => [...new Set(ids.map(i => parteDe(f, i)?.id).filter(Boolean))].reduce((s, i) => s + parteDe(f, i).neto, 0);
+// Las HR de una factura, cada una con su neto y su valor: el de la planilla si está cargada; si no, el que se guardó al facturar.
 function detalleFactura(f) {
   const recs = Object.fromEntries((S.recs || []).map(r => [r.id, r]));
-  return (f.detalle || []).map(d => ({ ...d, rec: recs[d.id], valor: recs[d.id]?.valor ??
+  const det = (f.detalle || []).map(d => ({ ...d, rec: recs[d.id], valor: recs[d.id]?.valor ??
     (hrsDeViaje(d.id).reduce((n, r) => n + (r.valor || 0), 0) || d.valor || 0) }));
+  if (det.length === 1) det[0].neto = f.neto || 0;
+  else if (det.some(d => d.neto == null)) {   // cargada antes de que se guardara el neto de cada HR
+    const partes = repartir(f.neto || 0, det.map(d => d.valor), /^PROPIO/i.test(f.numero || ''));
+    det.forEach((d, i) => (d.neto = partes[i]));
+  }
+  return det;
 }
+// Reparte un neto entre varias HR: en partes iguales (servicios de ADA, o si a alguna le falta el valor) o según el valor de cada una.
+function repartir(neto, valores, iguales) {
+  const total = valores.reduce((s, v) => s + v, 0);
+  const l = valores.map(v => Math.round(neto * (iguales || valores.some(v => !v) ? 1 / valores.length : v / total) * 100) / 100);
+  if (l.length) l[l.length - 1] = Math.round((neto - l.slice(0, -1).reduce((s, v) => s + v, 0)) * 100) / 100;
+  return l;
+}
+// Los servicios de ADA se facturan a un monto fijo por embarque (lo cambia el administrador en Facturación).
+const montoADA = () => S.montoADA || 1400000;
+const esServicioADA = x => !!x && fletero(x.fletero).trim().toUpperCase() === 'ADA';
+// Lo que una factura tiene de una HR (o del viaje, si se facturó antes de que llegara su HR).
+const parteDe = (f, id) => detalleFactura(f).find(d => d.id === id || hrsDeViaje(d.id).some(r => r.id === id));
 const valorHRs = f => detalleFactura(f).reduce((s, d) => s + d.valor, 0);
 const pct = (dif, base) => (base ? ` (${dif > 0 ? '+' : ''}${(dif / base * 100).toFixed(1).replace('.', ',')} %)` : '');
 function textoDif(dif, base) {
   const alerta = base && Math.abs(dif / base) > 0.02;           // más de 2 % de diferencia
   return `<span class="${alerta ? 'alerta' : 'ok-dif'}">${dif > 0 ? '+' : ''}${plata(dif)}${pct(dif, base)}</span>`;
 }
-// Celda "Factura" de una HR: N° y neto; si la factura cubre varias HR, la diferencia es la de la factura completa.
+// Celda "Factura" de una HR: N°, su neto y la diferencia contra su valor.
 function celdaFactura(f, r) {
   if (!f) return '<span class="nota">Pendiente</span>';
-  const varias = (f.hrs?.length || 0) > 1, v = varias ? valorHRs(f) : (r.valor || 0);
-  return `${linkFactura(f)} · ${fechaAr(f.fecha)}<small class="det">Neto ${plata(f.neto)}${varias ? ` (factura de ${f.hrs.length} HR por ${plata(v)})` : ''} · dif. ${textoDif((f.neto || 0) - v, v)}</small>`;
+  const d = parteDe(f, r.id), n = f.hrs?.length || 0, neto = d?.neto ?? f.neto ?? 0, v = d?.valor ?? r.valor ?? 0;
+  return `${linkFactura(f)} · ${fechaAr(f.fecha)}<small class="det">Neto ${plata(neto)}${n > 1 ? ` (factura de ${n} HR por ${plata(f.neto)})` : ''}${v ? ` · dif. ${textoDif(neto - v, v)}` : ''}</small>`;
 }
 
 // Páginas de una tabla: cuántos registros se ven lo elige el usuario (queda guardado en su navegador).
@@ -1278,6 +1302,7 @@ function pantallaFacturacion() {
     <h2>${verPend ? `${ICO.reloj} Pendientes de facturación` : `${ICO.okc} Facturas cargadas`}</h2>
     ${verPend ? '' : '<p class="info">Hacé clic en una factura para ver qué HR y viajes cubre.</p>'}
     ${verPend ? '<p class="info">Tilda las HR que cubre una factura del transporte y cárgala: queda el valor de las HR contra lo facturado.</p>' : ''}
+    ${verPend ? `<p class="info">Servicios de ADA: <b>${plata(montoADA())}</b> de neto por embarque.${esAdmin() ? ' <button type="button" class="link-fac" id="cambiarMonto">Cambiar</button>' : ''}</p>` : ''}
     <form class="filtros filtros-fac" id="fFiltroFac">
       <label>Buscar <input type="search" id="buscarFac" value="${h(B.q)}" placeholder="HR, N° de factura, transporte, importe…" autocomplete="off"></label>
       <label>Transporte <select name="transporte"><option value="">Todos</option>
@@ -1314,6 +1339,14 @@ function pantallaFacturacion() {
     if (distintos.size > 1 && !confirm(`Elegiste HR de ${distintos.size} transportes distintos. ¿Es la misma factura?`)) return;
     dialogoFactura(null, l);
   };
+  if ($('#cambiarMonto')) $('#cambiarMonto').onclick = async () => {
+    const t = prompt('Neto por embarque de los servicios de ADA (vale para las facturas que se carguen de ahora en más):', montoADA());
+    if (t === null) return;
+    const n = Number(t.trim().replace(/[$\s]/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.'));
+    if (!(n > 0)) return aviso('Ese monto no es válido.', true);
+    try { await Datos.guardar('config', { id: 'facturacion', montoADA: n }); S.montoADA = n; aviso(`Monto por embarque: ${plata(n)} ✔`); pantallaFacturacion(); }
+    catch (e) { aviso('No se pudo guardar: ' + e.message, true); }
+  };
   document.querySelectorAll('.editar-fac').forEach(b => (b.onclick = () => dialogoFactura(S.facturas.find(f => f.id === b.dataset.id))));
   document.querySelectorAll('.borrar-fac').forEach(b => (b.onclick = async () => {
     const f = S.facturas.find(x => x.id === b.dataset.id);
@@ -1348,20 +1381,18 @@ function verFactura(f) {
     </dl>
     ${f.obs ? `<p><b>Observación:</b> ${h(f.obs)}</p>` : ''}
     <h3>${det.length} HR en esta factura</h3>
-    <div class="tabla"><table><thead><tr><th>HR</th><th>Recibida</th><th>Viaje</th><th class="num">Valor HR</th><th class="num">${varias ? 'Parte del neto' : 'Neto'}</th><th class="num">Diferencia</th></tr></thead><tbody>
+    <div class="tabla"><table><thead><tr><th>HR</th><th>Recibida</th><th>Viaje</th><th class="num">Valor HR</th><th class="num">Neto</th><th class="num">Diferencia</th></tr></thead><tbody>
       ${det.map(i => {
         const x = tramos[i.id.startsWith(SIN_HR) ? i.id.slice(SIN_HR.length) : aTramo[i.id]], e = x && ESTADOS[S.cruce.porCarga[x.id]?.estado];
-        const parte = valor ? neto * i.valor / valor : neto / det.length;
         return `<tr><td data-t="HR"><b>${h(i.embarque)}</b></td><td data-t="Recibida">${fechaAr(i.rec?.fecha || i.fecha)}</td>
           <td data-t="Viaje"><div>${x ? `<b>${h(fletero(x.fletero))}</b>${x.viaje.chofer ? ` · ${h(chofer(x.viaje.chofer))}` : ''} · ${fechaAr(x.fecha).slice(0, 5)}
             <small class="det">${h(lugares(x.tramo.origenes))} → ${h(lugares(x.tramo.destinos))}</small>
             <small class="det">${e ? `${e.txt} · ` : ''}<a href="#detalle?id=${encodeURIComponent(x.viaje.id)}" class="ir-viaje">Ver viaje</a></small>`
             : `${h(i.fletero)}<small class="det nota">Sin viaje en la app</small>`}</div></td>
-          <td data-t="Valor HR" class="num">${i.valor ? plata(i.valor) : '<span class="nota">Sin valor</span>'}</td><td data-t="Neto" class="num">${plata(parte)}</td>
-          <td data-t="Diferencia" class="num">${i.valor ? textoDif(parte - i.valor, i.valor) : ''}</td></tr>`; }).join('')}
+          <td data-t="Valor HR" class="num">${i.valor ? plata(i.valor) : '<span class="nota">Sin valor</span>'}</td><td data-t="Neto" class="num">${plata(i.neto)}</td>
+          <td data-t="Diferencia" class="num">${i.valor ? textoDif(i.neto - i.valor, i.valor) : ''}</td></tr>`; }).join('')}
       ${varias ? `<tr class="total"><td data-t="Total">Total</td><td></td><td></td><td data-t="Valor HR" class="num">${plata(valor)}</td><td data-t="Neto" class="num">${plata(neto)}</td><td data-t="Diferencia" class="num">${valor ? textoDif(neto - valor, valor) : ''}</td></tr>` : ''}
     </tbody></table></div>
-    ${varias && valor ? '<p class="info">El neto se reparte según el valor de cada HR.</p>' : ''}
     <div class="botones"><button type="button" class="primario" id="cerrarFac">Cerrar</button><button type="button" class="boton" id="editarFac">${ICO.lapiz} Editar</button></div>
   </div>`;
   d.onclose = null;
@@ -1372,10 +1403,18 @@ function verFactura(f) {
   $('#cerrarFac').focus();
 }
 
+// Cada HR lleva su neto (los servicios de ADA proponen el monto por embarque); el de la factura es la suma.
+// Si se escribe el neto de la factura, se reparte entre las HR.
 // Cargar (o editar) una factura: N°, fecha, neto, IVA (21 % por defecto) y total; muestra la diferencia contra las HR.
 function dialogoFactura(f, hrs) {
   const det = f ? f.detalle || [] : hrs.map(r => ({ id: r.id, embarque: r.embarque, fecha: r.fecha, fletero: r.fletero, valor: r.valor ?? 0 }));
-  const valor = f ? valorHRs(f) : det.reduce((s, d) => s + (d.valor || 0), 0);
+  const aTramo = recepcionATramo(), tramos = Object.fromEntries(tramosPlanos(S.viajes).map(x => [x.id, x]));
+  const viajes = det.map(i => tramos[i.id.startsWith(SIN_HR) ? i.id.slice(SIN_HR.length) : aTramo[i.id]]);
+  const ada = viajes.map(esServicioADA), iguales = ada.every(Boolean) || /^PROPIO/i.test(f?.numero || '');
+  const partes = f ? detalleFactura(f).map(i => i.neto) : ada.map(a => (a ? montoADA() : ''));
+  const valores = f ? detalleFactura(f).map(i => i.valor) : det.map(i => i.valor || 0);
+  const valor = valores.reduce((s, v) => s + v, 0), varias = det.length > 1;
+  const netoInicial = f?.neto ?? (varias ? '' : partes[0]);
   const d = $('#dlg');
   d.innerHTML = `<form method="dialog" id="fFac" novalidate>
     <h2>${ICO.recibo} ${f ? 'Editar factura' : 'Cargar factura'}</h2>
@@ -1384,8 +1423,12 @@ function dialogoFactura(f, hrs) {
       <label>N° de factura <input name="numero" required placeholder="ej. A 0001-00001234" value="${h(f?.numero || '')}" autocomplete="off"></label>
       <label>Fecha <input type="date" name="fecha" value="${h(f?.fecha || hoy())}" max="${hoy()}"></label>
     </div>
+    ${varias ? `<fieldset class="partes"><legend>Neto por embarque</legend>
+      ${det.map((i, n) => `<label><span><b>${h(i.embarque)}</b>${ada[n] ? ' <span class="nota">Servicio de ADA</span>' : ''}<small class="det">${viajes[n] ? `${h(lugares(viajes[n].tramo.origenes))} → ${h(lugares(viajes[n].tramo.destinos))} · ` : ''}${valores[n] ? `HR ${plata(valores[n])}` : 'sin valor de HR'}</small></span>
+        <input class="parte" type="number" step="0.01" min="0" value="${partes[n]}" inputmode="decimal" aria-label="Neto de ${h(i.embarque)}"></label>`).join('')}
+    </fieldset>` : ''}
     <div class="fila3 fac">
-      <label>Neto <input name="neto" type="number" step="0.01" min="0" value="${f?.neto ?? ''}" inputmode="decimal"></label>
+      <label>Neto${varias ? ' <small>(suma; si lo escribís, se reparte)</small>' : ada[0] ? ' <small>(servicio de ADA)</small>' : ''}<input name="neto" type="number" step="0.01" min="0" value="${netoInicial}" inputmode="decimal"></label>
       <label>IVA <small>(21 %, se puede cambiar)</small><input name="iva" type="number" step="0.01" min="0" value="${f?.iva ?? ''}" inputmode="decimal"></label>
       <label>Total <input name="total" type="number" step="0.01" readonly tabindex="-1" value="${f?.total ?? ''}"></label>
     </div>
@@ -1402,7 +1445,14 @@ function dialogoFactura(f, hrs) {
     fm.total.value = fm.neto.value === '' ? '' : (num(fm.neto.value) + num(fm.iva.value)).toFixed(2);
     $('#difFac').innerHTML = fm.neto.value === '' || !valor ? '' : `Neto contra valor de las HR: ${textoDif(num(fm.neto.value) - valor, valor)}`;
   };
-  fm.neto.oninput = calc;
+  const cajas = [...fm.querySelectorAll('.parte')], cent = n => Math.round(n * 100) / 100;
+  const sumar = () => { fm.neto.value = cajas.some(c => c.value !== '') ? cent(cajas.reduce((s, c) => s + num(c.value), 0)) : ''; calc(); };
+  cajas.forEach(c => (c.oninput = sumar));
+  fm.neto.oninput = () => {
+    if (varias) { const l = repartir(num(fm.neto.value), valores, iguales); cajas.forEach((c, i) => (c.value = fm.neto.value === '' ? '' : l[i])); }
+    calc();
+  };
+  if (varias && !f) sumar();
   fm.iva.oninput = () => { ivaTocado = true; calc(); };
   calc();
   fm.onsubmit = async e => {
@@ -1410,10 +1460,13 @@ function dialogoFactura(f, hrs) {
     e.preventDefault();
     if (!fm.numero.value.trim()) return aviso('Falta el N° de factura.', true);
     if (fm.neto.value === '') return aviso('Falta el neto.', true);
+    const falta = cajas.findIndex(c => c.value === '');
+    if (falta >= 0) { cajas[falta].focus(); return aviso(`Falta el neto del embarque ${det[falta].embarque}.`, true); }
+    const detalle = det.map((i, n) => ({ ...i, neto: varias ? num(cajas[n].value) : num(fm.neto.value) }));
     const doc = {
       numero: fm.numero.value.trim().toUpperCase(), fecha: fm.fecha.value || hoy(), obs: fm.obs.value.trim(),
-      neto: num(fm.neto.value), iva: num(fm.iva.value), total: num(fm.neto.value) + num(fm.iva.value),
-      ...(f ? { id: f.id } : { hrs: det.map(x => x.id), detalle: det, valorHR: valor, transporte: [...new Set(det.map(x => x.fletero))].join(' / '),
+      neto: num(fm.neto.value), iva: num(fm.iva.value), total: cent(num(fm.neto.value) + num(fm.iva.value)), detalle,
+      ...(f ? { id: f.id } : { hrs: det.map(x => x.id), valorHR: valor, transporte: [...new Set(det.map(x => x.fletero))].join(' / '),
         usuario: { uid: S.yo.uid, nombre: S.yo.nombre } }),
     };
     fm.querySelector('.primario').disabled = true;

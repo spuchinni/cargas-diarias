@@ -517,3 +517,12 @@ dialog#dlg:has(.verfac) { width: min(860px, calc(100% - 24px)); }
 .verfac td.num { white-space: nowrap; }
 .verfac .botones { margin-top: 14px; }
 @media (max-width: 760px) { .datos-fac { grid-template-columns: 1fr 1fr; } }
+
+/* neto por embarque al cargar una factura */
+dialog#dlg:has(.partes) { width: min(620px, calc(100% - 24px)); }
+.partes { border: 1px solid var(--borde); border-radius: 10px; padding: 4px 12px; margin: 0 0 12px; min-width: 0; }
+.partes legend { font-weight: 700; font-size: .85rem; padding: 0 6px; }
+.partes label { display: grid; grid-template-columns: minmax(0, 1fr) 150px; gap: 12px; align-items: center; margin: 0; padding: 8px 0; }
+.partes label + label { border-top: 1px solid var(--borde); }
+.partes input { margin: 0; text-align: right; }
+@media (max-width: 480px) { .partes label { grid-template-columns: minmax(0, 1fr) 120px; } }
