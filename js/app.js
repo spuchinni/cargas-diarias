@@ -964,7 +964,7 @@ function celdaEstado(id, sinQuien) {
 }
 
 function pantallaViajes() {
-  const F = S.filtro, lista = filtrar(), fx = puedeFacturar() ? facturaPorHR() : null;
+  const F = S.filtro, lista = filtrar();
   const cuenta = {};
   tramosPlanos(S.viajes).filter(x => (!F.desde || x.fecha >= F.desde) && (!F.hasta || x.fecha <= F.hasta))
     .forEach(x => { const e = S.cruce.porCarga[x.id]?.estado; cuenta[e] = (cuenta[e] || 0) + 1; });
@@ -985,7 +985,7 @@ function pantallaViajes() {
         .map(([k, e]) => `<button class="chip ${F.estado === k ? 'si' : ''}" data-e="${k}">${e.ico} ${e.txt} <b>${cuenta[k]}</b></button>`).join('')}
     </div>
     <p class="info">Un renglón por tramo. Visado = recibido en ADA en ${LIMITE_HS} hs o menos (solo tramos que van a ADA o directo a cliente).</p>
-    ${lista.length ? `<div class="tabla"><table><thead><tr><th>Fecha</th><th>Tipo</th><th>Transporte / chofer</th><th>Origen</th><th>Destino</th><th>Embarque</th><th>Observación</th><th>Visado</th>${fx ? '<th>Factura</th>' : ''}<th>Cargó</th><th></th></tr></thead><tbody>
+    ${lista.length ? `<div class="tabla"><table><thead><tr><th>Fecha</th><th>Tipo</th><th>Transporte / chofer</th><th>Origen</th><th>Destino</th><th>Embarque</th><th>Observación</th><th>Visado</th><th>Cargó</th><th></th></tr></thead><tbody>
       ${lista.map(x => `<tr>
         <td data-t="Fecha">${fechaAr(x.fecha)}</td>
         <td data-t="Tipo"><span class="tag t-${x.viaje.tipo}">${h(TIPOS[x.viaje.tipo]?.corto || '')}</span>${x.viaje.tramos.length > 1 ? ` <small>tramo ${x.n + 1}/${x.viaje.tramos.length}</small>` : ''}</td>
@@ -995,7 +995,6 @@ function pantallaViajes() {
         <td data-t="Embarque">${botonEmbarque(x.viaje, x.tramo, x.embarque)}</td>
         <td data-t="Observación" class="acl">${h(x.tramo.aclaracion)}</td>
         <td data-t="Visado">${celdaEstado(x.id)}</td>
-        ${fx ? `<td data-t="Factura"><div>${estadoFactura(S.cruce.porCarga[x.id]?.recepciones || [], fx, true)}</div></td>` : ''}
         <td data-t="Cargó">${h(x.viaje.usuario?.nombre)}</td>
         <td class="acciones">${esRobot() ? '' : (puedeEntregar(x.viaje, x.tramo) ? botonEntregar(x.viaje, x.tramo) + '<br>' : '') + `<span class="mini-acc"><a class="boton mini" href="#detalle?id=${encodeURIComponent(x.viaje.id)}" title="Ver el viaje">${ICO.ojo} Ver</a><a class="boton mini editar" href="#viaje?id=${encodeURIComponent(x.viaje.id)}" title="Editar el viaje">${ICO.lapiz} Editar</a></span>`}</td>
       </tr>`).join('')}</tbody></table></div>` : '<p class="vacio">No hay viajes con esos filtros.</p>'}
