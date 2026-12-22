@@ -492,7 +492,8 @@ Private Function ViajesSinHR(ByVal cruce As Object, ByVal tramos As Collection) 
                     Set d = NuevoDict()
                     d("id") = x("id"): d("fecha") = f
                     Set d("x") = x
-                    d("enManual") = Not (ManualDe(NumerosEmbarque(x("embarque")), x("fecha")) Is Nothing)
+                    Set d("manual") = ManualDe(NumerosEmbarque(x("embarque")), x("fecha"))
+                    d("enManual") = Not (d("manual") Is Nothing)
                     res.Add d
                 End If
             End If
@@ -1167,12 +1168,12 @@ End Function
 Private Sub HojaHRRecibidas(ByVal wb As Workbook, ByVal datos As Variant, ByVal ctx As Object, ByVal porCarga As Object, ByVal sinHR As Collection)
     Dim ws As Worksheet, salida() As Variant, f As Variant, c As Long, i As Long, nF As Long, nC As Long, cFe As Long, cEm As Long
     Dim fe As String, emb As String, filas As Collection
-    Dim k As Variant, p As Object, x As Object, cFl As Long, cVa As Long
+    Dim k As Variant, p As Object, x As Object, cFl As Long, cVa As Long, cRe As Long
     nF = UBound(datos, 1): nC = UBound(datos, 2)
     cFe = Columna(datos, Array("FECHA")): cEm = Columna(datos, Array("EMBARQUE", "HM"))
-    cFl = Columna(datos, Array("FLETERO", "TRANSPORTE")): cVa = Columna(datos, Array("VALOR"))
+    cFl = Columna(datos, Array("FLETERO", "TRANSPORTE")): cVa = Columna(datos, Array("VALOR")): cRe = Columna(datos, Array("REMITOS"))
     Set filas = FilasDesde(datos, cFe, ctx("desdeHR"))  ' solo las HR desde desdeHR (sin la fila TOTAL)
-    ' los viajes entregados que todavia no estan en la planilla del sistema (sinHR) van al final, con el valor pendiente
+    ' los viajes entregados que todavia no estan en la planilla del sistema (sinHR) van al final: con el valor de HR_manuales o pendiente
     ReDim salida(1 To filas.Count + sinHR.Count + 1, 1 To nC + 7)
     For c = 1 To nC: salida(1, c) = datos(1, c): Next
     salida(1, nC + 1) = "TRANSPORTE (APP)": salida(1, nC + 2) = "FECHA CARGA": salida(1, nC + 3) = "TRAMO (APP)": salida(1, nC + 4) = "ESTADO (APP)"
@@ -1200,11 +1201,21 @@ Private Sub HojaHRRecibidas(ByVal wb As Workbook, ByVal datos As Variant, ByVal 
         If cFe > 0 Then salida(i, cFe) = AFechaExcel(k("fecha"))
         If cEm > 0 Then salida(i, cEm) = IIf(Len(x("embarque")) > 0, x("embarque"), "s/n")
         If cFl > 0 Then salida(i, cFl) = Nombre(ctx("nomF"), Txt(x("viaje"), "fletero"))
-        If cVa > 0 Then salida(i, cVa) = IIf(k("enManual"), "Pendiente (en HR manuales, falta en la planilla)", "Pendiente (falta en la planilla del sistema)")
+        If cVa > 0 Then salida(i, cVa) = "Pendiente (falta en la planilla del sistema)"
         salida(i, nC + 1) = Nombre(ctx("nomF"), Txt(x("viaje"), "fletero"))
         salida(i, nC + 2) = AFechaExcel(x("fecha"))
         salida(i, nC + 3) = Unir(ctx("nomL"), Lista(x("tramo"), "origenes")) & " -> " & Unir(ctx("nomL"), Lista(x("tramo"), "destinos"))
         salida(i, nC + 4) = TextoEstado(Txt(p, "estado")) & IIf(Txt(p, "via") = "manual" And Txt(p, "estado") <> "entregado", " (cerrado a mano)", "")
+        If k("enManual") Then       ' ya esta en HR_manuales.xlsx: va con el valor y los remitos de ahi
+            salida(i, nC + 4) = salida(i, nC + 4) & " (HR manual)"
+            If cRe > 0 And Not IsNull(k("manual")("remitos")) Then salida(i, cRe) = k("manual")("remitos")
+            If IsNull(k("manual")("valor")) Then
+                If cVa > 0 Then salida(i, cVa) = "Pendiente (HR manual sin valor)"
+            Else
+                If cVa > 0 Then salida(i, cVa) = k("manual")("valor")
+                ctx("valorHR")("viaje:" & k("id")) = k("manual")("valor")
+            End If
+        End If
         DatosFactura salida, i, nC + 5, "viaje:" & k("id"), ctx
     Next
     Set ws = wb.Worksheets.Add(After:=wb.Worksheets("Viajes"))      ' orden: Viajes, HR recibidas, Detalle, HR sin viaje
