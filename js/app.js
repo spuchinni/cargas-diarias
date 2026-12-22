@@ -1176,7 +1176,7 @@ function estadoFactura(recs, fx, conDatos) {
   const facts = [...new Set(con.map(i => fx[i]))];
   return (con.length === hrs.length ? `<span class="estado e-visado">${ICO.okc} Facturado</span>`
     : `<span class="estado e-demora">${ICO.reloj} Facturado ${con.length} de ${hrs.length} HR</span>`) +
-    (conDatos ? facts.map(f => `<small class="det"><b>${h(f.numero)}</b> · ${fechaAr(f.fecha)} · neto ${plata(f.neto)}</small>`).join('') : '');
+    (conDatos ? facts.map(f => `<small class="det"><b>${h(f.numero)}</b> · ${fechaAr(f.fecha)} · neto ${plata(f.neto)}${f.hrs?.length > 1 ? ` (total por ${f.hrs.length} HR)` : ''}</small>`).join('') : '');
 }
 // Valor de las HR de una factura: el de la planilla si está cargada; si no, el que se guardó al facturar.
 function valorHRs(f) {
