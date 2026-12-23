@@ -1184,20 +1184,6 @@ Private Function FleteroApp(ByVal x As Object, ByVal ctx As Object) As String
     If ctx("sistema").Exists(ClaveNombre(ch)) Then FleteroApp = ctx("sistema")(ClaveNombre(ch))
 End Function
 
-' Las palabras de un nombre en orden alfabetico: iguala "JUAN MAIDANA" con "MAIDANA JUAN".
-Private Function ClaveNombre(ByVal s As String) As String
-    Dim p() As String, a As Long, b As Long, t As String
-    p = Split(Norm(s), " ")
-    For a = 0 To UBound(p) - 1
-        For b = a + 1 To UBound(p)
-            If p(b) < p(a) Then t = p(a): p(a) = p(b): p(b) = t
-        Next
-    Next
-    For a = 0 To UBound(p)
-        If Len(p(a)) > 0 Then ClaveNombre = ClaveNombre & " " & p(a)
-    Next
-End Function
-
 ' Pestana "HR recibidas": la hoja Planilla de la planilla del sistema + el viaje de la app de cada HR.
 Private Sub HojaHRRecibidas(ByVal wb As Workbook, ByVal datos As Variant, ByVal ctx As Object, ByVal porCarga As Object, ByVal sinHR As Collection)
     Dim ws As Worksheet, salida() As Variant, f As Variant, c As Long, i As Long, nF As Long, nC As Long, cFe As Long, cEm As Long
