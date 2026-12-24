@@ -39,6 +39,25 @@ export function fleteroDe(texto, fleteros) {
   return mejor;
 }
 
+// Si en el sistema se corrige el N° de una HR ("307/7978/8142" → "307/8142"), la planilla nueva la trae con otro id y la
+// vieja queda guardada. La vieja se descarta cuando hay otra con la misma fecha y fletero que comparte un número y se subió
+// después (las que siguen en la planilla se vuelven a subir juntas, así que tienen la misma hora de subida).
+// La que queda guarda en "reemplaza" los ids de las viejas (por si ya estaban en una factura).
+const MARGEN_SUBIDA = 5 * 60e3;
+export function vigentes(recs) {
+  const l = recs.map(r => ({ r, nums: numerosEmbarque(r.embarque), flet: claveNombre(r.fletero), subida: r.subida || 0 }));
+  const comunes = (a, b) => a.nums.filter(n => b.nums.includes(n)).length;
+  const nuevasDe = a => l.filter(b => b !== a && b.r.fecha === a.r.fecha && b.flet === a.flet &&
+    b.subida - a.subida > MARGEN_SUBIDA && comunes(a, b) > 0);
+  const viejas = new Set(l.filter(a => nuevasDe(a).length));
+  const reemplaza = new Map();
+  for (const a of viejas) {
+    const b = nuevasDe(a).filter(x => !viejas.has(x)).sort((x, y) => comunes(a, y) - comunes(a, x))[0];
+    if (b) reemplaza.set(b, [...(reemplaza.get(b) || []), a.r.id]);
+  }
+  return l.filter(x => !viejas.has(x)).map(x => (reemplaza.has(x) ? { ...x.r, reemplaza: reemplaza.get(x) } : x.r));
+}
+
 // cargas: tramos [{id, fecha, fletero, destinos[], embarque, sinCarga}]
 // recepciones: [{id, fecha, embarque, fletero(texto), valor, remitos}]
 // cat: {fleteros, lugares}
@@ -75,11 +94,12 @@ export function cruzar(cargas, recepciones, cat, hoyStr) {
   }
   aCruzar.sort((a, b) => (a.fecha + (a.creada || 0)).localeCompare(b.fecha + (b.creada || 0)));
 
-  // 1) Por número de embarque (exacto).
-  for (const c of aCruzar) {
+  // 1) Por número de embarque (exacto). Primero los viajes del mismo transporte que la HR (una HR puede traer
+  //    embarques de dos viajes) y después el resto.
+  for (const mismo of [true, false]) for (const c of aCruzar) {
     if (!c._nums.length) continue;
     for (const r of recs) {
-      if (usadas.has(r.id)) continue;
+      if (usadas.has(r.id) || (mismo && (!r._flet || r._flet !== c.fletero))) continue;
       const d = dias(c.fecha, r.fecha);
       if (d < -1 || d > VENTANA_EMBARQUE) continue;
       if (r._nums.some(n => c._nums.includes(n))) asignar(c, r, 'embarque');
@@ -121,7 +141,10 @@ export function cruzar(cargas, recepciones, cat, hoyStr) {
       p.dias = d;
       p.estado = d * 24 <= LIMITE_HS ? 'visado' : 'demora';
       // cruzó por número de embarque pero la HR dice otro fletero: avisar
-      if (p.via === 'embarque' && c.fletero && p.recepciones.some(r => r._flet && r._flet !== c.fletero)) p.otroFletero = true;
+      if (p.via === 'embarque' && c.fletero) {
+        const otras = p.recepciones.filter(r => r._flet && r._flet !== c.fletero).map(r => r.id);
+        if (otras.length) p.otroFletero = otras;
+      }
     } else if (recs.length && c.fecha < desde) {
       // la carga es anterior a las planillas de HR subidas: no se puede saber
       porCarga[c.id] = { estado: 'sindatos', recepciones: [] };

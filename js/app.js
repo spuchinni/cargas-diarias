@@ -1,6 +1,6 @@
 import { Datos, DEMO, deMail } from './datos.js';
 import { ZONAS, TIPOS, LUGARES_FIJOS, DESDE_HR } from './semilla.js';
-import { leerPlanillaHR, ESTADOS, LIMITE_HS } from './cruce.js';
+import { leerPlanillaHR, vigentes, ESTADOS, LIMITE_HS } from './cruce.js';
 import { claveTramo, tramosPlanos, todosLugares as lugaresCon, vaABase, desdeCuando, calcularCruce, libroExcelFormato } from './reporte.js';
 import { hoy, fechaAr, sumarDias, dias, diasHabiles, norm, id as nuevoId } from './util.js';
 import { VERSION } from './version.js';
@@ -186,7 +186,7 @@ function suscribir() {
     Datos.escuchar('lugares', l => { S.lugaresCol = l; marca('lugares'); }, err),
     Datos.escuchar('choferes', l => { S.choferes = l; marca('choferes'); }, err),
     Datos.escucharViajes(S.desde, l => { S.viajes = l; marca('viajes'); }, err),
-    Datos.escucharRecepciones(sumarDias(S.desde, -5), l => { S.recs = l; recalcular(); }, err),
+    Datos.escucharRecepciones(sumarDias(S.desde, -5), l => { S.recs = vigentes(l); recalcular(); }, err),
   ];
   if (esAdmin()) bajas.push(Datos.escucharUsuarios(l => { S.usuarios = l; usuariosLista(); }));
   if (puedeFacturar()) bajas.push(Datos.escuchar('facturas', l => { S.facturas = l; recalcular(); }, err));
@@ -968,11 +968,13 @@ function celdaEstado(id, sinQuien) {
   const e = ESTADOS[p.estado] || { ico: '', txt: '' };
   let det = '';
   if (p.recepciones?.length) {
-    det = p.recepciones.map(r => `HR ${h(r.embarque)} · ${fechaAr(r.fecha)}`).join('<br>') +
-      (p.dias > 0 ? ` · ${p.dias} día${p.dias > 1 ? 's' : ''}` : '') +
+    // los días van al lado de la primera HR que llegó, que es la que se usa para medir la demora
+    const primera = p.recepciones.reduce((a, r) => (r.fecha < a.fecha ? r : a));
+    det = p.recepciones.map(r => `HR ${h(r.embarque)} · ${fechaAr(r.fecha)}` +
+      (r === primera && p.dias > 0 ? ` · ${p.dias} día${p.dias > 1 ? 's' : ''}` : '') +
+      (p.otroFletero?.includes(r.id) ? `<br><span class="alerta">Esa HR dice otro transporte: ${h(r.fletero)}</span>` : '')).join('<br>') +
       (p.via === 'fletero' ? ' <span class="nota" title="Cruzado por transporte y fecha (sin N° de embarque)">≈</span>' : '') +
-      (p.via === 'manual' || p.manual ? `<br><span class="nota">Cerrado a mano${p.por && !sinQuien ? ' por ' + h(p.por) : ''}</span>` : '') +
-      (p.otroFletero ? '<br><span class="alerta">La HR dice otro transporte</span>' : '');
+      (p.via === 'manual' || p.manual ? `<br><span class="nota">Cerrado a mano${p.por && !sinQuien ? ' por ' + h(p.por) : ''}</span>` : '');
   } else if (['demorado', 'sinrecepcion'].includes(p.estado)) det = `${p.dias} días sin recepción`;
   if (p.entrega) det = `El ${fechaAr(p.entrega.fecha)}${p.dias > 0 ? ` · ${p.dias} día${p.dias > 1 ? 's' : ''}` : ''}` +
     (p.entrega.nota ? `<br>${h(p.entrega.nota)}` : '') + (p.entrega.por && !sinQuien ? `<br><span class="nota">por ${h(p.entrega.por)}</span>` : '');
@@ -1162,6 +1164,8 @@ function facturaPorHR() {
   for (const f of S.facturas || []) for (const id of f.hrs || []) m[id] = f;
   // Se facturó el viaje cuando todavía no tenía HR y la HR llegó después: esa HR ya está facturada.
   for (const id of Object.keys(m)) for (const r of hrsDeViaje(id)) m[r.id] ||= m[id];
+  // Se facturó una HR a la que después le corrigieron el N°: la corregida ya está facturada.
+  for (const r of S.recs) for (const id of r.reemplaza || []) if (m[id]) m[r.id] ||= m[id];
   return m;
 }
 // Un tramo entregado que no tiene HR en la planilla se factura con el id "viaje:<tramo>" en vez del de la HR.
@@ -1186,7 +1190,7 @@ function estadoFactura(recs, fx, conDatos) {
 const netoDe = (f, ids) => [...new Set(ids.map(i => parteDe(f, i)?.id).filter(Boolean))].reduce((s, i) => s + parteDe(f, i).neto, 0);
 // Las HR de una factura, cada una con su neto y su valor: el de la planilla si está cargada; si no, el que se guardó al facturar.
 function detalleFactura(f) {
-  const recs = Object.fromEntries((S.recs || []).map(r => [r.id, r]));
+  const recs = Object.fromEntries((S.recs || []).flatMap(r => [...(r.reemplaza || []), r.id].map(id => [id, r])));
   const det = (f.detalle || []).map(d => ({ ...d, rec: recs[d.id], valor: recs[d.id]?.valor ??
     (hrsDeViaje(d.id).reduce((n, r) => n + (r.valor || 0), 0) || d.valor || 0) }));
   if (det.length === 1) det[0].neto = f.neto || 0;
@@ -1207,7 +1211,7 @@ function repartir(neto, valores, iguales) {
 const montoADA = () => S.montoADA || 1400000;
 const esServicioADA = x => !!x && fletero(x.fletero).trim().toUpperCase() === 'ADA';
 // Lo que una factura tiene de una HR (o del viaje, si se facturó antes de que llegara su HR).
-const parteDe = (f, id) => detalleFactura(f).find(d => d.id === id || hrsDeViaje(d.id).some(r => r.id === id));
+const parteDe = (f, id) => detalleFactura(f).find(d => d.id === id || d.rec?.id === id || hrsDeViaje(d.id).some(r => r.id === id));
 const valorHRs = f => detalleFactura(f).reduce((s, d) => s + d.valor, 0);
 const pct = (dif, base) => (base ? ` (${dif > 0 ? '+' : ''}${(dif / base * 100).toFixed(1).replace('.', ',')} %)` : '');
 function textoDif(dif, base) {

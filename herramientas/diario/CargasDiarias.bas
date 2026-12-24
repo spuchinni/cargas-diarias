@@ -65,6 +65,7 @@ Private Sub Correr(ByVal sinCarteles As Boolean)
     Set viajes = UnirPorId(Consultar(token, "viajes", Filtro("ultima", "GREATER_THAN_OR_EQUAL", FsTexto(desdeDatos))), _
                            Consultar(token, "viajes", Filtro("cerrado", "EQUAL", "{""booleanValue"":false}")))
     Set recs = Consultar(token, "recepciones", Filtro("fecha", "GREATER_THAN_OR_EQUAL", FsTexto(SumarDias(desdeDatos, -5))))
+    Set recs = Vigentes(recs)
     Set facturas = Consultar(token, "facturas", "")     ' facturas de los transportes (pantalla Facturacion de la app)
 
     Set cruce = CalcularCruce(viajes, recs, fleteros, lugaresCol, hoyS)
@@ -109,6 +110,7 @@ Public Function ViajesParaBuscar() As Collection
     Set viajes = UnirPorId(Consultar(token, "viajes", Filtro("ultima", "GREATER_THAN_OR_EQUAL", FsTexto(cfg("desdeHR")))), _
                            Consultar(token, "viajes", Filtro("cerrado", "EQUAL", "{""booleanValue"":false}")))
     Set recs = Consultar(token, "recepciones", Filtro("fecha", "GREATER_THAN_OR_EQUAL", FsTexto(SumarDias(cfg("desdeHR"), -5))))
+    Set recs = Vigentes(recs)
     Set hrManuales = LeerHRManuales()
     Set nomL = Nombres(TodosLugares(lugaresCol)): Set nomC = Nombres(choferes)
     Set cruce = CalcularCruce(viajes, recs, fleteros, lugaresCol, Format$(Date, "yyyy-mm-dd"))
@@ -513,6 +515,7 @@ Private Function HojaComoArray(ByVal ws As Worksheet) As Variant
 End Function
 
 ' Sube las recepciones a la app (commit de a 400 escrituras; Firestore acepta hasta 500).
+' subida va en hora UTC (Argentina + 3 hs), como la que guarda la app.
 Private Sub SubirRecepciones(ByVal token As String, ByVal recs As Collection)
     Dim r As Variant, cuerpo As String, lote As Long
     For Each r In recs
@@ -520,7 +523,7 @@ Private Sub SubirRecepciones(ByVal token As String, ByVal recs As Collection)
         cuerpo = cuerpo & "{""update"":{""name"":""projects/" & PROYECTO & "/databases/(default)/documents/recepciones/" & r("id") & """,""fields"":{" & _
             """fecha"":" & FsTexto(r("fecha")) & ",""embarque"":" & FsTexto(r("embarque")) & ",""fletero"":" & FsTexto(r("fletero")) & _
             ",""valor"":" & FsDoble(r("valor")) & ",""remitos"":" & FsEntero(r("remitos")) & _
-            ",""subida"":{""integerValue"":""" & Format$((Now - DateSerial(1970, 1, 1)) * 86400000#, "0") & """}}}}"
+            ",""subida"":{""integerValue"":""" & Format$((Now + 3 / 24 - DateSerial(1970, 1, 1)) * 86400000#, "0") & """}}}}"
         lote = lote + 1
         If lote = 400 Then PedirOk "POST", DocsUrl() & ":commit", cuerpo & "]}", token: lote = 0
     Next
@@ -633,6 +636,49 @@ Private Function DesdeCuando(ByVal t As Object) As String
     If Not e Is Nothing Then If Txt(e, "fecha") > Txt(t, "fecha") Then DesdeCuando = Txt(e, "fecha")
 End Function
 
+' Copia de vigentes (js/cruce.js): descarta las HR a las que se les corrigio el N en el sistema (hay otra con la misma fecha y
+' fletero que comparte un numero y se subio mas de 5 minutos despues). La que queda guarda en "reemplaza" los ids de las viejas.
+Private Function Vigentes(ByVal recs As Collection) As Collection
+    Dim res As New Collection, viejas As Object, a As Variant, b As Variant, mejor As Object
+    Dim k As Long, kMejor As Long
+    Set viejas = NuevoDict()
+    For Each a In recs
+        For Each b In recs
+            If Corrige(a, b) > 0 Then viejas(a("id")) = True: Exit For
+        Next
+    Next
+    For Each a In recs
+        If viejas.Exists(a("id")) Then
+            Set mejor = Nothing: kMejor = 0
+            For Each b In recs
+                If Not viejas.Exists(b("id")) Then
+                    k = Corrige(a, b)
+                    If k > kMejor Then kMejor = k: Set mejor = b
+                End If
+            Next
+            If Not mejor Is Nothing Then
+                If Not mejor.Exists("reemplaza") Then Set mejor("reemplaza") = New Collection
+                mejor("reemplaza").Add CStr(a("id"))
+            End If
+        Else
+            res.Add a
+        End If
+    Next
+    Set Vigentes = res
+End Function
+
+' Cuantos numeros comparte la HR vieja con la nueva, si la nueva la corrige (0 = no la corrige).
+Private Function Corrige(ByVal vieja As Object, ByVal nueva As Object) As Long
+    Dim n As Variant, nums As Collection
+    If vieja("id") = nueva("id") Or Txt(vieja, "fecha") <> Txt(nueva, "fecha") Then Exit Function
+    If Num(nueva, "subida") - Num(vieja, "subida") <= 300000# Then Exit Function
+    If ClaveNombre(Txt(vieja, "fletero")) <> ClaveNombre(Txt(nueva, "fletero")) Then Exit Function
+    Set nums = NumerosEmbarque(Txt(nueva, "embarque"))
+    For Each n In NumerosEmbarque(Txt(vieja, "embarque"))
+        If Contiene(nums, CStr(n)) Then Corrige = Corrige + 1
+    Next
+End Function
+
 ' Devuelve Dictionary: porCarga (id de tramo -> estado...) y sobrantes (HR sin viaje).
 Private Function CalcularCruce(ByVal viajes As Collection, ByVal recsIn As Collection, ByVal fleteros As Collection, _
                                ByVal lugaresCol As Collection, ByVal hoyS As String) As Object
@@ -641,7 +687,7 @@ Private Function CalcularCruce(ByVal viajes As Collection, ByVal recsIn As Colle
     Dim cargas As Collection, aCruzar() As Object, nA As Long, c As Variant, ds As Collection, todoNo As Boolean, dd As Variant
     Dim i As Long, j As Long, tmp As Object, d As Long, md As Long, mejor As Object, ok As Boolean, p As Object
     Dim res As Object, sob As New Collection, v As Variant, t As Object, rec As Object, e As Object
-    Dim fuera As New Collection, reales As Object
+    Dim fuera As New Collection, reales As Object, pasada As Long
 
     Set destCruza = NuevoDict()
     For Each l In TodosLugares(lugaresCol)
@@ -695,19 +741,24 @@ Private Function CalcularCruce(ByVal viajes As Collection, ByVal recsIn As Colle
         Set aCruzar(j + 1) = tmp
     Next
 
-    ' 1) por numero de embarque (exacto)
-    For i = 1 To nA
-        Set c = aCruzar(i)
-        If c("_nums").Count > 0 Then
-            For Each r In recs
-                If Not usadas.Exists(r("id")) Then
-                    d = Dias(c("fecha"), r("fecha"))
-                    If d >= -1 And d <= VENTANA_EMBARQUE Then
-                        If Interseca(r("_nums"), c("_nums")) Then Asignar porCarga, usadas, c, r, "embarque"
+    ' 1) por numero de embarque (exacto): primero los viajes del mismo transporte que la HR (una HR puede traer
+    '    embarques de dos viajes) y despues el resto
+    For pasada = 1 To 2
+        For i = 1 To nA
+            Set c = aCruzar(i)
+            If c("_nums").Count > 0 Then
+                For Each r In recs
+                    ok = Not usadas.Exists(r("id"))
+                    If ok And pasada = 1 Then ok = Len(r("_flet")) > 0 And r("_flet") = Txt(c, "fletero")
+                    If ok Then
+                        d = Dias(c("fecha"), r("fecha"))
+                        If d >= -1 And d <= VENTANA_EMBARQUE Then
+                            If Interseca(r("_nums"), c("_nums")) Then Asignar porCarga, usadas, c, r, "embarque"
+                        End If
                     End If
-                End If
-            Next
-        End If
+                Next
+            End If
+        Next
     Next
     ' 2) por transporte + fecha: la recepcion mas cercana posterior a la carga
     For i = 1 To nA
@@ -1077,8 +1128,8 @@ Private Function ContextoCruce(ByVal viajes As Collection, ByVal porCarga As Obj
     c("desdeHR") = cfg("desdeHR")           ' las pestanas de HR y sus alertas van desde esta fecha
     Set c("nomF") = nomF: Set c("nomL") = nomL
     ' facturas: HR (id de recepcion) -> factura; y el valor de cada HR segun la planilla (para la diferencia)
-    Dim fd As Object, vr As Object, fa As Variant, idH As Variant
-    Set fd = NuevoDict(): Set vr = NuevoDict()
+    Dim fd As Object, vr As Object, corregidas As Object, fa As Variant, idH As Variant
+    Set fd = NuevoDict(): Set vr = NuevoDict(): Set corregidas = NuevoDict()
     For Each fa In facturas
         For Each idH In Lista(fa, "hrs")
             Set fd(CStr(idH)) = fa
@@ -1086,7 +1137,14 @@ Private Function ContextoCruce(ByVal viajes As Collection, ByVal porCarga As Obj
     Next
     For Each r In recs
         If EsNumero(r("valor")) Then vr(r("id")) = r("valor")
+        ' HR facturada a la que despues le corrigieron el N: la corregida ya esta facturada
+        For Each idH In Lista(r, "reemplaza")
+            If fd.Exists(CStr(idH)) And Not fd.Exists(r("id")) Then Set fd(r("id")) = fd(CStr(idH))
+            If EsNumero(r("valor")) Then vr(CStr(idH)) = r("valor")
+            corregidas(CStr(idH)) = r("id")
+        Next
     Next
+    Set c("corregidas") = corregidas        ' id viejo -> id de la HR corregida
     ' viaje facturado cuando todavia no tenia HR (id "viaje:<tramo>" en la app): si la HR llego despues, ya esta facturada
     For Each k In porCarga.Keys
         If fd.Exists("viaje:" & k) Then
@@ -1123,7 +1181,7 @@ End Sub
 ' cargo en la app (asi las columnas se pueden sumar) y al lado del N va cuantas HR cubre y el neto total. En las facturas viejas,
 ' sin neto por HR: PROPIO (servicios de ADA, van por embarque) en partes iguales; las demas, segun el valor de cada HR.
 Private Sub DatosFactura(ByRef salida() As Variant, ByVal i As Long, ByVal c0 As Long, ByVal idRec As String, ByVal ctx As Object)
-    Dim f As Object, n As Long, total As Double, valor As Double, parte As Double, d As Variant, conNeto As Boolean, viaje As String
+    Dim f As Object, n As Long, total As Double, valor As Double, parte As Double, d As Variant, conNeto As Boolean, viaje As String, idD As String
     If Not ctx("facturaDe").Exists(idRec) Then salida(i, c0) = "Pendiente": Exit Sub
     Set f = ctx("facturaDe")(idRec)
     n = Lista(f, "hrs").Count
@@ -1133,7 +1191,9 @@ Private Sub DatosFactura(ByRef salida() As Variant, ByVal i As Long, ByVal c0 As
     If ctx("recA").Exists(idRec) Then viaje = "viaje:" & ctx("recA")(idRec)     ' facturada como viaje, antes de llegar la HR
     If n > 1 Then
         For Each d In Lista(f, "detalle")
-            If Txt(d, "id") = idRec Or Txt(d, "id") = viaje Then
+            idD = Txt(d, "id")
+            If ctx("corregidas").Exists(idD) Then idD = ctx("corregidas")(idD)
+            If idD = idRec Or idD = viaje Then
                 If d.Exists("neto") Then If IsNumeric(d("neto")) Then conNeto = True: parte = Num(d, "neto")
             End If
         Next
