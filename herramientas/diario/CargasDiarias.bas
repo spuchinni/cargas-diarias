@@ -1569,7 +1569,12 @@ Private Sub HojaResumen(ByVal ws As Worksheet, ByVal viajes As Collection, ByVal
             End If
         Next
         For Each k In sinHR                  ' y los viajes entregados sin HR (como la pantalla Facturacion)
-            If Not ctx("facturaDe").Exists("viaje:" & k("id")) Then pendFac = pendFac + 1
+            If Not ctx("facturaDe").Exists("viaje:" & k("id")) Then
+                pendFac = pendFac + 1
+                If k("enManual") Then       ' con el valor de HR_manuales, como en la pestana HR recibidas
+                    If EsNumero(k("manual")("valor")) Then valorPendFac = valorPendFac + k("manual")("valor")
+                End If
+            End If
         Next
         FilaDato ws, f, "HR pendientes de facturaci" & ChrW(243) & "n", pendFac
         FilaDato ws, f, "Valor HR pendiente de facturar", valorPendFac, "[$$-2C0A] #,##0.00"
