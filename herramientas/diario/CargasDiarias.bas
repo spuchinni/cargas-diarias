@@ -494,7 +494,8 @@ Private Function ViajesSinHR(ByVal cruce As Object, ByVal tramos As Collection) 
                     Set d = NuevoDict()
                     d("id") = x("id"): d("fecha") = f
                     Set d("x") = x
-                    d("enManual") = Not (ManualDe(NumerosEmbarque(x("embarque")), x("fecha")) Is Nothing)
+                    Set d("manual") = ManualDe(NumerosEmbarque(x("embarque")), x("fecha"))
+                    d("enManual") = Not (d("manual") Is Nothing)
                     res.Add d
                 End If
             End If
@@ -1081,6 +1082,7 @@ Private Function GuardarExcel(ByVal viajes As Collection, ByVal cruce As Object,
 
     ' pestanas de la planilla de HR (con su viaje de la app) y resumen del dia (va primera)
     Set ctx = ContextoCruce(viajes, porCarga, nomF, nomL, facturas, cruce("recs"))
+    Set ctx("nomC") = nomC: Set ctx("sistema") = NuevoDict()
     If Not libroHR Is Nothing Then
         HojaHRRecibidas wb, libroHR("planilla"), ctx, porCarga, sinHR
         If libroHR.Exists("detalle") Then HojaDetalle wb, libroHR("detalle"), libroHR("nombreDetalle"), libroHR("recs"), ctx, porCarga, planos, MesDePlanilla(libroHR("archivo"))
@@ -1223,16 +1225,40 @@ Private Function ValorFactura(ByVal f As Object, ByVal ctx As Object) As Double
     Next
 End Function
 
+' La HR no dice quien la llevo: vacio, SIN TRANSPORTE o solo ADA.
+Private Function SinFletero(ByVal v As Variant) As Boolean
+    Select Case UCase$(Trim$(v & ""))
+        Case "", "SIN TRANSPORTE", "ADA": SinFletero = True
+    End Select
+End Function
+
+' Fletero de un viaje de la app como lo pone el sistema: el transporte o, si es ADA, el chofer (asi se filtra junto con sus otras
+' HR), escrito como en la planilla: JUAN MAIDANA -> MAIDANA JUAN.
+Private Function FleteroApp(ByVal x As Object, ByVal ctx As Object) As String
+    Dim ch As String
+    FleteroApp = Nombre(ctx("nomF"), Txt(x("viaje"), "fletero"))
+    If UCase$(Trim$(FleteroApp)) <> "ADA" Then Exit Function
+    ch = Nombre(ctx("nomC"), Txt(x("viaje"), "chofer"))
+    If Len(ch) = 0 Then Exit Function
+    FleteroApp = ch
+    If ctx("sistema").Exists(ClaveNombre(ch)) Then FleteroApp = ctx("sistema")(ClaveNombre(ch))
+End Function
+
 ' Pestana "HR recibidas": la hoja Planilla de la planilla del sistema + el viaje de la app de cada HR.
 Private Sub HojaHRRecibidas(ByVal wb As Workbook, ByVal datos As Variant, ByVal ctx As Object, ByVal porCarga As Object, ByVal sinHR As Collection)
     Dim ws As Worksheet, salida() As Variant, f As Variant, c As Long, i As Long, nF As Long, nC As Long, cFe As Long, cEm As Long
     Dim fe As String, emb As String, filas As Collection
-    Dim k As Variant, p As Object, x As Object, cFl As Long, cVa As Long
+    Dim k As Variant, p As Object, x As Object, cFl As Long, cVa As Long, cRe As Long
     nF = UBound(datos, 1): nC = UBound(datos, 2)
     cFe = Columna(datos, Array("FECHA")): cEm = Columna(datos, Array("EMBARQUE", "HM"))
-    cFl = Columna(datos, Array("FLETERO", "TRANSPORTE")): cVa = Columna(datos, Array("VALOR"))
+    cFl = Columna(datos, Array("FLETERO", "TRANSPORTE")): cVa = Columna(datos, Array("VALOR")): cRe = Columna(datos, Array("REMITOS"))
     Set filas = FilasDesde(datos, cFe, ctx("desdeHR"))  ' solo las HR desde desdeHR (sin la fila TOTAL)
-    ' los viajes entregados que todavia no estan en la planilla del sistema (sinHR) van al final, con el valor pendiente
+    If cFl > 0 Then                          ' como escribe el sistema a cada fletero (para FleteroApp)
+        For Each f In filas
+            If Not SinFletero(datos(f, cFl)) Then ctx("sistema")(ClaveNombre(datos(f, cFl) & "")) = Trim$(datos(f, cFl) & "")
+        Next
+    End If
+    ' los viajes entregados que todavia no estan en la planilla del sistema (sinHR) van al final: con el valor de HR_manuales o pendiente
     ReDim salida(1 To filas.Count + sinHR.Count + 1, 1 To nC + 7)
     For c = 1 To nC: salida(1, c) = datos(1, c): Next
     salida(1, nC + 1) = "TRANSPORTE (APP)": salida(1, nC + 2) = "FECHA CARGA": salida(1, nC + 3) = "TRAMO (APP)": salida(1, nC + 4) = "ESTADO (APP)"
@@ -1246,11 +1272,9 @@ Private Sub HojaHRRecibidas(ByVal wb As Workbook, ByVal datos As Variant, ByVal 
         If Len(emb) > 0 Then
             DatosViaje salida, i, nC + 1, Replace(Norm(emb), " ", "-"), fe, ctx, porCarga, True
             DatosFactura salida, i, nC + 5, Replace(Norm(emb), " ", "-"), ctx
-            ' HR cargada a mano en el sistema (sin transporte): si cruzo con un viaje, va el transporte de la app
-            If cFl > 0 Then
-                If UCase$(Trim$(CStr(salida(i, cFl) & ""))) = "SIN TRANSPORTE" And Len(CStr(salida(i, nC + 3) & "")) > 0 Then
-                    salida(i, cFl) = salida(i, nC + 1)
-                End If
+            ' HR cargada a mano en el sistema (sin transporte): si cruzo con un viaje, va el de la app
+            If cFl > 0 And ctx("recA").Exists(Replace(Norm(emb), " ", "-")) Then
+                If SinFletero(salida(i, cFl)) Then salida(i, cFl) = FleteroApp(ctx("tramos")(ctx("recA")(Replace(Norm(emb), " ", "-"))), ctx)
             End If
         End If
     Next
@@ -1259,12 +1283,22 @@ Private Sub HojaHRRecibidas(ByVal wb As Workbook, ByVal datos As Variant, ByVal 
         Set x = k("x"): Set p = EstadoDe(porCarga, k("id"))
         If cFe > 0 Then salida(i, cFe) = AFechaExcel(k("fecha"))
         If cEm > 0 Then salida(i, cEm) = IIf(Len(x("embarque")) > 0, x("embarque"), "s/n")
-        If cFl > 0 Then salida(i, cFl) = Nombre(ctx("nomF"), Txt(x("viaje"), "fletero"))
-        If cVa > 0 Then salida(i, cVa) = IIf(k("enManual"), "Pendiente (en HR manuales, falta en la planilla)", "Pendiente (falta en la planilla del sistema)")
+        If cFl > 0 Then salida(i, cFl) = FleteroApp(x, ctx)
+        If cVa > 0 Then salida(i, cVa) = "Pendiente (falta en la planilla del sistema)"
         salida(i, nC + 1) = Nombre(ctx("nomF"), Txt(x("viaje"), "fletero"))
         salida(i, nC + 2) = AFechaExcel(x("fecha"))
         salida(i, nC + 3) = Unir(ctx("nomL"), Lista(x("tramo"), "origenes")) & " -> " & Unir(ctx("nomL"), Lista(x("tramo"), "destinos"))
         salida(i, nC + 4) = TextoEstado(Txt(p, "estado")) & IIf(Txt(p, "via") = "manual" And Txt(p, "estado") <> "entregado", " (cerrado a mano)", "")
+        If k("enManual") Then       ' ya esta en HR_manuales.xlsx: va con el valor y los remitos de ahi
+            salida(i, nC + 4) = salida(i, nC + 4) & " (HR manual)"
+            If cRe > 0 And Not IsNull(k("manual")("remitos")) Then salida(i, cRe) = k("manual")("remitos")
+            If IsNull(k("manual")("valor")) Then
+                If cVa > 0 Then salida(i, cVa) = "Pendiente (HR manual sin valor)"
+            Else
+                If cVa > 0 Then salida(i, cVa) = k("manual")("valor")
+                ctx("valorHR")("viaje:" & k("id")) = k("manual")("valor")
+            End If
+        End If
         DatosFactura salida, i, nC + 5, "viaje:" & k("id"), ctx
     Next
     Set ws = wb.Worksheets.Add(After:=wb.Worksheets("Viajes"))      ' orden: Viajes, HR recibidas, Detalle, HR sin viaje
@@ -1353,7 +1387,9 @@ Private Sub HojaDetalle(ByVal wb As Workbook, ByVal datos As Variant, ByVal nomH
         For Each nn In m("_nums")
             If Len(idR) = 0 And numA.Exists(nn) Then idR = numA(nn)
         Next
-        If Not ctx("recA").Exists(idR) Then
+        If ctx("recA").Exists(idR) Then
+            Set x = ctx("tramos")(ctx("recA")(idR))
+        Else
             Set x = TramoDe(m("_nums"), m("fecha"), tramos)
             If Not x Is Nothing Then
                 salida(i, nC + 1) = Nombre(ctx("nomF"), Txt(x("viaje"), "fletero"))
@@ -1362,8 +1398,8 @@ Private Sub HojaDetalle(ByVal wb As Workbook, ByVal datos As Variant, ByVal nomH
             End If
         End If
         If Len(CStr(salida(i, nC + 1) & "")) = 0 Then DatosViaje salida, i, nC + 1, idR, m("fecha"), ctx, porCarga, False
-        If cFl > 0 And Len(CStr(salida(i, nC + 2) & "")) > 0 Then
-            If UCase$(m("fletero")) = "SIN TRANSPORTE" Or Len(m("fletero")) = 0 Then salida(i, cFl) = salida(i, nC + 1)
+        If cFl > 0 And Not x Is Nothing Then
+            If SinFletero(m("fletero")) Then salida(i, cFl) = FleteroApp(x, ctx)
         End If
         suma = 0
         For nR = 1 To remitos(j).Count
